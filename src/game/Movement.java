@@ -326,6 +326,10 @@ public class Movement {
                                 java.util.Set<Enemy> bouncedEnemies = new java.util.HashSet<>();
                                 bouncedEnemies.add(currentSource);
 
+                                ArrayList<Point> lightningChainPoints = new ArrayList<>();
+                                lightningChainPoints.add(new Point(currentSource.x + currentSource.width / 2, (currentSource.y - currentSource.height / 2)));
+
+
                                 for(int b = 0; b < lightningBounces; b++){
                                     Enemy nextTarget = null;
                                     double minDst = bounceDistance + 1;
@@ -342,6 +346,9 @@ public class Movement {
                                         bouncedEnemies.add(nextTarget);
                                         hitEnemiesThisTick.add(nextTarget);
                                         nextTarget.takeDamage(lightningDamage);
+
+                                        lightningChainPoints.add(new Point(nextTarget.x + nextTarget.width/2, (nextTarget.y - nextTarget.height/2)));
+
                                         if(nextTarget.currentHealth <= 0){
                                             nextTarget.isDead = true;
                                         }
@@ -349,6 +356,9 @@ public class Movement {
                                     }else{
                                         break;
                                     }
+                                }
+                                if(MapEditorWindow.instance != null && MapEditorWindow.instance.gameCanvas != null && lightningChainPoints.size() > 1){
+                                    MapEditorWindow.instance.gameCanvas.activeLightningEffects.add(new LightningEffect(lightningChainPoints));
                                 }
                             }
 

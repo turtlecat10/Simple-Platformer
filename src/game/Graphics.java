@@ -39,6 +39,7 @@ public class Graphics extends JPanel implements ActionListener {
     private final java.util.ArrayList<DeathParticle> deathParticles = new java.util.ArrayList<>();
     public final java.util.ArrayList<Enemy> activeEnemies = new java.util.ArrayList<>();
     private ArrayList<Particle> activeParticles = new ArrayList<>();
+    public final ArrayList<LightningEffect> activeLightningEffects = new ArrayList<>();
 
 
     public final int virtualWidth = 1920;
@@ -637,6 +638,32 @@ public class Graphics extends JPanel implements ActionListener {
         if(movement != null && movement.equippedWeapon != null && movement.equippedWeapon.isAttacking){
             movement.equippedWeapon.draw(g2);
         }
+
+        for(int i = activeLightningEffects.size() -1; i >= 0; i--){
+            LightningEffect lf = activeLightningEffects.get(i);
+            lf.alphaFrames--;
+            if(lf.alphaFrames <= 0){
+                activeLightningEffects.remove(i);
+                continue;
+            }
+            float opacity = (float) lf.alphaFrames / 60.0f;
+            Stroke oldStroke = g2.getStroke();
+            g2.setColor(new Color(0, 150, 255, (int)(opacity*255)));
+            g2.setStroke(new java.awt.BasicStroke(2.0f));
+
+            for(int p = 0; p <lf.points.size() - 1; p++){
+                Point p1 = lf.points.get(p);
+                Point p2 = lf.points.get(p + 1);
+
+                int midX = (p1.x + p2.x) / 2 + (int) ((Math.random() - 0.5) * 16);
+                int midY = (p1.y + p2.y) / 2 + (int) ((Math.random() - 0.5) * 16);
+
+                g2.drawLine(p1.x, p1.y, midX, midY);
+                g2.drawLine(midX, midY, p2.x, p2.y);
+            }
+            g2.setStroke(oldStroke);
+        }
+
 
         Enemy currentSelected = (MapEditorWindow.instance != null) ? MapEditorWindow.instance.getSelectedEnemy() : null;
         if(currentSelected != null && currentSelected.hasPathfinding && this.isEditorMode && currentSelected instanceof FlyingEnemy){

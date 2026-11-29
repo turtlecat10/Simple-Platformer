@@ -9,6 +9,7 @@ public abstract class Enemy {
     public int x, y; // bottom-left corner
     public int startX, startY;
     public int width, height;
+    public double baseSpeed;
     public double velX, velY;
     public int mapID;
     public boolean isGrounded;
@@ -26,7 +27,7 @@ public abstract class Enemy {
 
     public boolean canBeHit = true;
 
-    public Enemy(int x, int y, int width, int height, int mapID, double velX){
+    public Enemy(int x, int y, int width, int height, int mapID, double initialSpeed){
         this.x = x;
         this.y = y;
         this.startX = x;
@@ -34,7 +35,8 @@ public abstract class Enemy {
         this.width = width;
         this.height = height;
         this.mapID = mapID;
-        this.velX = velX;
+        this.baseSpeed = initialSpeed;
+        this.velX = baseSpeed;
         this.velY = 0;
         this.isGrounded = false;
     }
@@ -131,8 +133,10 @@ public abstract class Enemy {
         this.x = this.startX;
         this.y = this.startY;
         this.velY = 0;
+        this.velX = baseSpeed;
         this.isDead = false;
         this.standingOnPlatform = null;
+        this.currentHealth = this.maxHealth;
     }
 
     public void applyPlatformInteractions(ArrayList<GameObject> objects, int currentMap){
@@ -265,7 +269,6 @@ public abstract class Enemy {
 
     }
     public Rectangle getBounds(){
-        // y is bottom-left, so top-left for Rectangle is y - height
         return new Rectangle(this.x, this.y - this.height, this.width, this.height);
     }
 

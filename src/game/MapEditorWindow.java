@@ -1224,11 +1224,12 @@ public class MapEditorWindow extends JFrame{
                     lblSelectedInfo.setText("Selection: None");
                     btnEditProperties.setEnabled(false);
 
-                    propertyEditingObject = null;
                     highlightedBroadcastChannel = 0;
 
+                    boolean foundSelection = false;
+
                     ArrayList<GameObject> allObjects = gameCanvas.getGameObjects();
-                    if(allObjects != null){
+                    if(allObjects != null && !foundSelection){
                         for(int i = allObjects.size() - 1; i >= 0; i--){
                             GameObject obj = allObjects.get(i);
                             try{
@@ -1252,12 +1253,13 @@ public class MapEditorWindow extends JFrame{
 
                                 btnDelete.setEnabled(true);
                                 btnEditProperties.setEnabled(true);
+                                foundSelection = true;
                                 break;
                             }
                         }
                     }
                     ArrayList<Enemy> allEnemies = gameCanvas.getMovement().getEnemies();
-                    if(selectedEnemy == null){
+                    if(allEnemies != null && !foundSelection){
                         for(int i = allEnemies.size() - 1; i >= 0; i--){
                             Enemy obj = allEnemies.get(i);
                             int objTop = obj.y - obj.height;
@@ -1268,12 +1270,13 @@ public class MapEditorWindow extends JFrame{
                                 lblHeight.setText("Height Status: " + obj.height);
                                 btnDelete.setEnabled(true);
                                 btnEditProperties.setEnabled(true);
+                                foundSelection = true;
                                 break;
                             }
                         }
                     }
                     ArrayList<Item> allItems = gameCanvas.getMovement().worldItems;
-                    if(selectedItem == null){
+                    if(allItems != null && !foundSelection){
                         for(int i = allItems.size() - 1; i >= 0; i--){
                             Item obj = allItems.get(i);
                             int objTop = obj.y - obj.height;
@@ -1286,6 +1289,7 @@ public class MapEditorWindow extends JFrame{
                                 lblHeight.setText("Height Status: " + obj.height);
                                 btnDelete.setEnabled(true);
                                 btnEditProperties.setEnabled(true);
+                                foundSelection = true;
                                 break;
                             }
                         }
@@ -2075,6 +2079,8 @@ public class MapEditorWindow extends JFrame{
                 propDialog.dispose();
                 selectedObject = null;
                 this.propertyEditingObject = null;
+                btnEditProperties.setEnabled(false);
+                btnDelete.setEnabled(false);
                 gameCanvas.repaint();
             }catch (NumberFormatException ex){
                 JOptionPane.showMessageDialog(propDialog, "Please enter valid numerical values.");
@@ -2101,7 +2107,7 @@ public class MapEditorWindow extends JFrame{
         JPanel formPanel = new JPanel(new GridLayout(10, 2, 10, 10));
 
         formPanel.add(new JLabel("Speed"));
-        double initialSpeed = enemy.velX;
+        double initialSpeed = enemy.baseSpeed;
         if(enemy instanceof FlyingEnemy){
             initialSpeed = ((FlyingEnemy) enemy).getXSpeed();
         }
@@ -2270,6 +2276,7 @@ public class MapEditorWindow extends JFrame{
                         selectedEnemy = updatedEnemy;
                     }
                 }else if(propertyEditingEnemy != null){
+                    propertyEditingEnemy.baseSpeed = newVelX;
                     propertyEditingEnemy.velX = newVelX;
                     propertyEditingEnemy.width = newWidth;
                     propertyEditingEnemy.height = newHeight;
@@ -2607,6 +2614,8 @@ public class MapEditorWindow extends JFrame{
                 propertyEditingItem = null;
                 selectedItem = null;
                 selectedItemWaypointIndex = -1;
+                btnEditProperties.setEnabled(false);
+                btnDelete.setEnabled(false);
                 itemDialog.dispose();
                 gameCanvas.repaint();
             }catch (NumberFormatException ex){
@@ -2974,7 +2983,7 @@ public class MapEditorWindow extends JFrame{
             }catch(IOException ex){}
         }
 
-        double initialSpeed = (e instanceof FlyingEnemy) ? ((FlyingEnemy) e).getXSpeed() : e.velX;
+        double initialSpeed = (e instanceof FlyingEnemy) ? ((FlyingEnemy) e).getXSpeed() : e.baseSpeed;
         String jsonStr;
 
         if(e instanceof FlyingEnemy){
@@ -3350,7 +3359,6 @@ public class MapEditorWindow extends JFrame{
         }
     }
 
-    //good
     private void loadAllLevels(){
         migrateLegacyFiles();
         if(gameCanvas.getGameObjects() != null) gameCanvas.getGameObjects().clear();
@@ -3411,7 +3419,7 @@ public class MapEditorWindow extends JFrame{
                 if(e.mapID == targetMapID){
                     if(!first) sb.append(",\n");
                     first = false;
-                    double initialSpeed = (e instanceof FlyingEnemy) ? ((FlyingEnemy) e).getXSpeed() : e.velX;
+                    double initialSpeed = (e instanceof FlyingEnemy) ? ((FlyingEnemy) e).getXSpeed() : e.baseSpeed;
                     String jsonStr;
                     if(e instanceof FlyingEnemy){
                         FlyingEnemy fe = (FlyingEnemy) e;
@@ -3429,7 +3437,6 @@ public class MapEditorWindow extends JFrame{
                 }
             }
         }
-
         if(gameCanvas.getMovement() != null && gameCanvas.getMovement().worldItems != null){
             for(Item item : gameCanvas.getMovement().worldItems){
                 if(item.mapID == targetMapID){
