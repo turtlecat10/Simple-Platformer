@@ -64,37 +64,44 @@ public class Graphics extends JPanel implements ActionListener {
         loadLevel(1);
 
         this.addMouseWheelListener(e ->{
-            if(!isEditorMode) return;
-            double oldZoom = editorZoom;
-            double zoomFactor = e.getPreciseWheelRotation() < 0 ? 1.15 : 0.85;
-            editorZoom = Math.max(0.1, Math.min(10.0, editorZoom * zoomFactor));
+            if(isEditorMode){
+                double oldZoom = editorZoom;
+                double zoomFactor = e.getPreciseWheelRotation() < 0 ? 1.15 : 0.85;
+                editorZoom = Math.max(0.1, Math.min(10.0, editorZoom * zoomFactor));
 
-            int panelWidth = getWidth();
-            int panelHeight = getHeight();
-            double scaleX1 = (double) panelWidth / virtualWidth;
-            double scaleY1 = (double) panelHeight / virtualHeight;
-            double scale1 = Math.min(scaleX1, scaleY1);
+                int panelWidth = getWidth();
+                int panelHeight = getHeight();
+                double scaleX1 = (double) panelWidth / virtualWidth;
+                double scaleY1 = (double) panelHeight / virtualHeight;
+                double scale1 = Math.min(scaleX1, scaleY1);
 
-            int offsetX = (int) ((panelWidth - (virtualWidth * scale1)) / 2);
-            int offsetY = (int) ((panelHeight - (virtualHeight * scale1)) / 2);
+                int offsetX = (int) ((panelWidth - (virtualWidth * scale1)) / 2);
+                int offsetY = (int) ((panelHeight - (virtualHeight * scale1)) / 2);
 
-            int mouseX = e.getX();
-            int mouseY = e.getY();
+                int mouseX = e.getX();
+                int mouseY = e.getY();
 
-            double worldX = cameraX + (mouseX - offsetX) / (scale1 * oldZoom);
-            double worldY = cameraY + (mouseY - offsetY) / (scale1 * oldZoom);
+                double worldX = cameraX + (mouseX - offsetX) / (scale1 * oldZoom);
+                double worldY = cameraY + (mouseY - offsetY) / (scale1 * oldZoom);
 
-            cameraX = (int) (worldX - (mouseX - offsetX) / (scale1 * editorZoom));
-            cameraY = (int) (worldY - (mouseY - offsetY) / (scale1 * editorZoom));
+                cameraX = (int) (worldX - (mouseX - offsetX) / (scale1 * editorZoom));
+                cameraY = (int) (worldY - (mouseY - offsetY) / (scale1 * editorZoom));
 
-            if(cameraX < 0) cameraX = 0;
-            if(cameraY < 0) cameraY = 0;
+                if(cameraX < 0) cameraX = 0;
+                if(cameraY < 0) cameraY = 0;
 
-            Container parent = getTopLevelAncestor();
-            if(parent instanceof MapEditorWindow){
-                ((MapEditorWindow) parent).updateZoomLabel();
+                Container parent = getTopLevelAncestor();
+                if(parent instanceof MapEditorWindow){
+                    ((MapEditorWindow) parent).updateZoomLabel();
+                }
+                repaint();
+            }else{
+                if(movement != null){
+                    int notches = e.getWheelRotation();
+                    movement.scrollHotbar(notches);
+                    repaint();
+                }
             }
-            repaint();
         });
 
         this.gameTimer = new Timer(14, this);
@@ -324,6 +331,7 @@ public class Graphics extends JPanel implements ActionListener {
                 }
             }
         });
+    
     }
 
     @Override
@@ -369,6 +377,7 @@ public class Graphics extends JPanel implements ActionListener {
                 selectedTarget = MapEditorWindow.instance.getSelectedItem();
             }
         }
+
 
         if(this.isEditorMode && selectedTarget != null){
             int targetX = 0, targetY = 0, targetW = 36, targetH = 36;
@@ -510,6 +519,35 @@ public class Graphics extends JPanel implements ActionListener {
             }
         }
         
+        if(!isEditorMode && movement != null){
+            int slotSize = 48;
+            int hotbarWidth = 10 * slotSize;
+            int hotbarX = (getWidth() - hotbarWidth) / 2;
+            int hotbarY = getHeight() - 70;
+
+            g2.setColor(new Color(0, 0, 0, 180));
+            g2.fillRect(hotbarX - 4, hotbarY - 4, hotbarWidth + 8, slotSize + 8);
+
+            for(int i = 0; i < 10; i++){
+                int sx = hotbarX + (i * slotSize);
+                int sy = hotbarY;
+
+                g2.setColor(new Color(50, 50, 50));
+                g2.fillRect(sx, sy, slotSize, slotSize);
+                // g2.setStroke(new BasicStroke(i == movement.selectedHotbarIndex ? 3f : 1.5f));
+                // g2.drawRect(sx, sy, slotSize, slotSize);
+
+                Item item = movement.inventory[i];
+                if(item != null){
+                    g2.setColor(item.color != null ? item.color : Color.WHITE);
+                    g2.fillRect(sx + 8, sy + 8, slotSize - 16, slotSize - 16);
+                }
+                g2.setColor(i == movement.selectedHotbarIndex ? Color.YELLOW : Color.DARK_GRAY);
+                g2.setStroke(new BasicStroke(i == movement.selectedHotbarIndex ? 2.5f : 1.0f));
+                g2.drawRect(sx, sy, slotSize - 1, slotSize - 1);
+            }
+        }
+
         g2.dispose();
     }
     

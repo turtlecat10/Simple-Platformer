@@ -5,6 +5,12 @@ import java.awt.Point;
 
 public class Movement {
 
+
+    public Item[] inventory = new Item[120];
+    private final Item[] checkpointItem = new Item[120];
+    public int selectedHotbarIndex = 0;
+
+
     //player
     private final int playerSize;
     private int spawnX;
@@ -81,8 +87,8 @@ public class Movement {
 
     //items
     public ArrayList<Item> worldItems = new ArrayList<>();
-    public ArrayList<Item> inventory = new ArrayList<>();
-    private final ArrayList<Item> checkpointInventory = new ArrayList<>();
+    // public ArrayList<Item> inventory = new ArrayList<>();
+    // private final ArrayList<Item> checkpointInventory = new ArrayList<>();
     public Item equippedWeapon = null;
     private boolean pickUpKey = false;
     
@@ -220,6 +226,7 @@ public class Movement {
                     boolean wasDead = enemy.isDead;
                     enemy.applyPlatformInteractions(objects, currentMap);
                     enemy.updateBurnEffect();
+                    enemy.updateColdEffect();
                     if(enemy.currentHealth < enemy.maxHealth){
                         enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + enemy.regeneration);
                     }
@@ -293,21 +300,19 @@ public class Movement {
                             double bounceDistance = 150.0;
 
                             for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : equippedWeapon.effects.entrySet()){
+                                if(entry.getKey().name().contains("DAMAGE")){
+                                    totalDamage += entry.getValue();
+                                }
                                 switch(entry.getKey()){
-                                    case DAMAGE:
-                                        totalDamage += entry.getValue();
-                                        break;
                                     case COLD_DAMAGE:
-                                        totalDamage+= entry.getValue();
+                                        enemy.applyColdDamage();
                                         break;
                                     case FIRE_DAMAGE:
                                         fireDamage += entry.getValue();
-                                        totalDamage += entry.getValue();
                                         enemy.applyBurn(fireDamage * 0.03, 600);
                                         break;
                                     case LIGHTNING_DAMAGE:
                                         lightningDamage += entry.getValue();
-                                        totalDamage += entry.getValue();
                                         break;
                                     case LIGHTNING_BOUNCE:
                                         lightningBounces = entry.getValue().intValue();
@@ -824,8 +829,9 @@ public class Movement {
                     spawnX = actualX;
                     spawnY = obj.currentY;
                     savedCheckpointTriggeredObjects.addAll(sessionTriggeredObjects);
-                    checkpointInventory.clear();
-                    checkpointInventory.addAll(inventory);
+                    for(int i = 0; i < inventory.length; i++){
+                        checkpointItem[i] = inventory[i];
+                    }
                 }
                 if(obj.type == GameObject.Type.ladder){
                     isOnLadder = true;
@@ -947,14 +953,23 @@ public class Movement {
                     enemy.isGrounded = false;
                 }
             }
-            for(int i = inventory.size() - 1; i >= 0; i--){
-                Item item = inventory.get(i);
-                if(!checkpointInventory.contains(item)){
-                    item.resetToStart();
-                    worldItems.add(item);
-                    inventory.remove(i);
-                    if(item == equippedWeapon){
-                        equippedWeapon = null;
+            for(int i = 0; i < inventory.length; i++){
+                Item item = inventory[i];
+                if(item != null){
+                    boolean inCheckpoint = false;
+                    for(Item cp : checkpointItem){
+                        if(cp == item){
+                            inCheckpoint = true;
+                            break;
+                        }
+                    }
+                    if(!inCheckpoint){
+                        item.resetToStart();
+                        worldItems.add(item);
+                        inventory[i] = null;
+                        if(item == equippedWeapon){
+                            equippedWeapon = null;
+                        }
                     }
                 }
             }
@@ -1067,33 +1082,50 @@ public class Movement {
         for(int i = worldItems.size() - 1; i >= 0; i--){
             Item item = worldItems.get(i);
             if(!item.isInInventory && playerBounds.intersects(item.getBounds())){
-                item.isInInventory = true;
-
-                java.util.HashSet<Integer> takenNumbers = new java.util.HashSet<>();
-                for(Item existing : inventory){
-                    if(existing.name.equalsIgnoreCase(item.name) && existing.type == item.type){
-                        if(existing.inventoryNumber > 0){
-                            takenNumbers.add(existing.inventoryNumber);
-                        }else{
-                            takenNumbers.add(0);
-                        }
+                int freeSlot = -1;
+                for(int s = 0; s < inventory.length; s++){
+                    if(inventory[s] == null){
+                    freeSlot = s;
+                    break;
                     }
                 }
 
-                if(!takenNumbers.isEmpty()){
-                    int lowestNum = 1;
-                    while(takenNumbers.contains(lowestNum)){
-                        lowestNum++;
-                    }
-                    item.inventoryNumber = lowestNum;
-                }else{
-                    item.inventoryNumber = 0;
+                if(freeSlot != -1){
+                    item.isInInventory = true;
+                    inventory[freeSlot] = item;
+                    worldItems.remove(i);
+                    updateEquippedWeaponFromHotbar();
+                    break;
                 }
-
-                inventory.add(item);
-                worldItems.remove(i);
-                break;
             }
+        }
+    }
+
+    public void scrollHotbar(int direction){
+        selectedHotbarIndex -= direction;
+        if(selectedHotbarIndex < 0) selectedHotbarIndex = 9;
+        if(selectedHotbarIndex > 9) selectedHotbarIndex = 0;
+        updateEquippedWeaponFromHotbar();
+    }
+
+    public void updateEquippedWeaponFromHotbar(){
+        Item activeItem = inventory[selectedHotbarIndex];
+        if(activeItem != null && activeItem.type == Item.ItemType.WEAPON){
+            if(equippedWeapon != null) equippedWeapon.isEquipped = false;
+            activeItem.isEquipped = true;
+            equippedWeapon = activeItem;
+        }else{
+            if(equippedWeapon != null){
+                equippedWeapon.isEquipped = false;
+                equippedWeapon = null;
+            }
+        }
+    }
+
+    public void selectHotbarSlot(int index){
+        if(index >= 0 && index < 10){
+            this.selectedHotbarIndex = index;
+            updateEquippedWeaponFromHotbar();
         }
     }
 

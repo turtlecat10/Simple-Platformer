@@ -25,6 +25,9 @@ public abstract class Enemy {
     public double burnDamagePerTick = 0;
     public int burnTimerFrames = 0;
 
+    public int coldTimerFrames = 0;
+    public static int COLD_DURATION = 300;
+
     public boolean canBeHit = true;
 
     public Enemy(int x, int y, int width, int height, int mapID, double initialSpeed){
@@ -136,6 +139,8 @@ public abstract class Enemy {
         this.velX = baseSpeed;
         this.isDead = false;
         this.standingOnPlatform = null;
+        this.burnTimerFrames = 0;
+        this.coldTimerFrames = 0;
         this.currentHealth = this.maxHealth;
     }
 
@@ -294,6 +299,42 @@ public abstract class Enemy {
                     isDead = true;
                 }
             }
+        }
+    }
+
+    public void applyColdDamage(){
+        this.coldTimerFrames = COLD_DURATION;
+    }
+
+    public void updateColdEffect(){
+        if(coldTimerFrames > 0 && !isDead){
+            coldTimerFrames--;
+        }
+    }
+    public double getEffectiveSpeed(){
+        double currentSpeed = baseSpeed;
+        if(coldTimerFrames > 0){
+            currentSpeed *= 0.60;
+        }
+        return currentSpeed;
+    }
+
+    protected void drawStatusVisuals(Graphics2D g2){
+        int renderY = this.y - this.height;
+
+        if(burnTimerFrames > 0){
+            Graphics2D g2d = (Graphics2D) g2.create();
+            java.awt.GradientPaint fireGradient = new java.awt.GradientPaint(this.x, renderY, new Color(255, 69, 0, 0), this.x, this.y, new Color(255, 0, 0, 180));
+            g2d.setPaint(fireGradient);
+            g2d.fillRect(this.x, renderY, this.width, this.height);
+            g2d.dispose();
+        }
+        if(coldTimerFrames > 0){
+            Graphics2D g2d = (Graphics2D) g2.create();
+            java.awt.GradientPaint coldGradient = new java.awt.GradientPaint(this.x, renderY, new Color(224, 255, 255, 0), this.x, this.y, new Color(175, 238, 238, 180));
+            g2d.setPaint(coldGradient);
+            g2d.fillRect(this.x, renderY, this.width, this.height);
+            g2d.dispose();
         }
     }
 }

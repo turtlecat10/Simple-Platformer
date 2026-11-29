@@ -26,10 +26,11 @@ public class JumpingEnemy extends Enemy{
     }
     @Override
     public void aiTick(ArrayList<GameObject> objects, double playerX, double playerY){
+        double baseSpeed = this.getEffectiveSpeed();
         if(hasPathfinding){
             double dx = playerX - this.x;
             if(Math.abs(dx) > 5){
-                this.velX = Math.signum(dx) * Math.abs(this.velX);
+                this.velX = Math.signum(dx) * Math.abs(baseSpeed);
             }
             if(this.isGrounded){
                 this.jumpTimerFrames++;
@@ -42,7 +43,7 @@ public class JumpingEnemy extends Enemy{
             updatePhysics(objects);
             return;
         }
-        if(this.x <= 0) this.velX = Math.abs(this.velX);
+        if(this.x <= 0) this.velX = Math.abs(baseSpeed);
 
         if(this.isGrounded){
             this.jumpTimerFrames++;
@@ -65,6 +66,7 @@ public class JumpingEnemy extends Enemy{
         g2.fillRect(this.x, renderY, this.width, this.height);
         g2.setColor(Color.BLACK);
         g2.drawRect(x, renderY, width, height);
+        drawStatusVisuals(g2);
     }
 
     @Override 

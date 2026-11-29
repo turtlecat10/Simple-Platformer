@@ -93,7 +93,7 @@ public class FlyingEnemy extends Enemy{
         g2.fillRect(x, renderY, width, height);
         g2.setColor(Color.BLACK);
         g2.drawRect(x, renderY, width, height);
-        
+        drawStatusVisuals(g2);
     }
     @Override 
     public Color getParticleColor(){

@@ -19,13 +19,14 @@ public class PatrolEnemy extends Enemy{
 
     @Override 
     public void aiTick(ArrayList<GameObject> objects, double playerX, double playerY){
+        double baseSpeed = this.getEffectiveSpeed() * Math.signum(this.velX);
         if(!this.isGrounded){
            this.velY += 0.5;
         }
 
-        int lookAheadCheckX = (this.velX > 0) ? (int) (this.x + this.width + this.velX) : (int)(this.x - this.velX);
+        int lookAheadCheckX = (baseSpeed > 0) ? (int) (this.x + this.width + baseSpeed) : (int)(this.x - baseSpeed);
         int lookAheadCheckY = this.y + 4; // y is bottom-left
-        Rectangle edgeSensorBox = new Rectangle(lookAheadCheckX, lookAheadCheckY, (int) Math.abs(this.velX), 8);
+        Rectangle edgeSensorBox = new Rectangle(lookAheadCheckX, lookAheadCheckY, (int) Math.abs(baseSpeed), 8);
 
         boolean solidGroundAhead = false;
         for(GameObject obj: objects){
@@ -57,6 +58,7 @@ public class PatrolEnemy extends Enemy{
         g2.fillRect(this.x, renderY, this.width, this.height);
         g2.setColor(Color.BLACK);
         g2.drawRect(x, renderY, width, height);
+        drawStatusVisuals(g2);
     }
     @Override 
     public Color getParticleColor(){

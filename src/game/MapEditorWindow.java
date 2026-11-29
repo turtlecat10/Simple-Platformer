@@ -543,12 +543,15 @@ public class MapEditorWindow extends JFrame{
                 gameCanvas.getMovement().resetTriggerTrackingState();
 
                 Movement movement = gameCanvas.getMovement();
-                if(movement.inventory != null && !movement.inventory.isEmpty()){
-                    for(Item invItem : new ArrayList<>(movement.inventory)){
-                        invItem.resetToStart();
-                        movement.worldItems.add(invItem);
+                if(movement.inventory != null){
+                    for(int i = 0; i < movement.inventory.length; i++){
+                        Item invItem = movement.inventory[i];
+                        if(invItem != null){
+                            invItem.resetToStart();
+                            movement.worldItems.add(invItem);
+                            movement.inventory[i] = null;
+                        }
                     }
-                    movement.inventory.clear();
                 }
                 if(movement.equippedWeapon != null){
                     movement.equippedWeapon = null;
@@ -728,6 +731,15 @@ public class MapEditorWindow extends JFrame{
                     activeEnemyBrush = EnemyRegistry.NONE;
                     lblBrush.setText("selectedBrush: "+ activeBrushType.name());
                     gameCanvas.repaint();
+                }
+
+                int code = e.getKeyCode();
+                if(code >= KeyEvent.VK_1 && code <= KeyEvent.VK_9){
+                    gameCanvas.getMovement().selectHotbarSlot(code - KeyEvent.VK_1);
+                    repaint();
+                }else if(code == KeyEvent.VK_0){
+                    gameCanvas.getMovement().selectHotbarSlot(9);
+                    repaint();
                 }
             }
         });
@@ -1796,7 +1808,7 @@ public class MapEditorWindow extends JFrame{
                                 switch(k){
                                     case "width": width = Integer.parseInt(v); break;
                                     case "height": height = Integer.parseInt(v); break;
-                                    case "effects": effects = v; break;
+                                    case "effects": effects = v.replace("\"", "").trim(); break;
                                     case "colorRGB": color = new Color(Integer.parseInt(v)); break;
                                     case "reverseDirection": reverse = Boolean.parseBoolean(v); break;
                                     case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(v); break;
@@ -2766,83 +2778,232 @@ public class MapEditorWindow extends JFrame{
         }
     }
 
+
+
     public void openInventoryWindow(){
-        JDialog inventoryDialog = new JDialog(this, "Player Inventory", true);
+        JDialog inventoryDialog = new JDialog(this, "Inventory", true);
         inventoryDialog.setLayout(new BorderLayout());
-        inventoryDialog.setSize(300, 400);
+        inventoryDialog.setSize(650, 750);
 
         Movement movement = gameCanvas.getMovement();
-        DefaultListModel<String> listModel = new DefaultListModel<>();
-        for(Item item : movement.inventory){
-            String status = item.isEquipped ? " [EQUIPPED]" : "";
-            String numberSuffix = (item.inventoryNumber > 0) ? " (" + item.inventoryNumber + ")" : "";
-            listModel.addElement(item.name + " (" + item.type + ")" + numberSuffix + status);
-        }
-        JList<String> itemListView = new JList<>(listModel);
-        JScrollPane scrollPane = new JScrollPane(itemListView);
 
-        JPopupMenu popupMenu = new JPopupMenu();
-        JMenuItem equipItem = new JMenuItem("Equip");
-        JMenuItem dropItem = new JMenuItem("Drop");
-       
-        equipItem.addActionListener(e -> {
-            int index = itemListView.getSelectedIndex();
-            if(index != -1){
-                Item selected = movement.inventory.get(index);
-                if(selected.type == Item.ItemType.WEAPON){
-                    if(movement.equippedWeapon != null){
-                        movement.equippedWeapon.isEquipped = false;
+        JPanel gridPanel = new JPanel(new GridLayout(12, 10, 4, 4));
+        gridPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        gridPanel.setBackground(new Color(50, 50, 50));
+
+        JWindow hoverTooltip = new JWindow(inventoryDialog);
+        hoverTooltip.setFocusableWindowState(false);
+        final Item[] hoveredItemRef = {null};
+
+        JComponent tooltipPanel = new JComponent() {
+            @Override 
+            protected void paintComponent(java.awt.Graphics g){
+                super.paintComponent(g);
+                Item item = hoveredItemRef[0];
+                if(item == null) return;
+
+                Graphics2D g2 = (Graphics2D) g;
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                g2.setColor(new Color(20, 20, 26, 240));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(new Color(110, 110, 140));
+                g2.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+
+                int y = 24;
+                //name
+                g2.setFont(new Font("Arial", Font.BOLD, 18));
+                g2.setColor(item.color != null ? item.color : Color.WHITE);
+                g2.drawString(item.name, 15, y);
+                y += 22;
+
+                g2.setFont(new Font("Arial", Font.PLAIN, 15));
+                g2.setColor(Color.LIGHT_GRAY);
+                g2.drawString("Type: " + item.type.name(), 15, y);
+                y += 22;
+
+                if(item.effects != null && !item.effects.isEmpty()){
+                    g2.setColor(new Color(255, 210, 110));
+                    for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
+                        String label = entry.getKey().name().replace("_", " ") + ": " + entry.getValue();
+                        g2.drawString(label, 15, y);
+                        y += 20;
                     }
-                    selected.isEquipped = true;
-                    movement.equippedWeapon = selected;
-                    inventoryDialog.dispose();
-                    openInventoryWindow();
                 }else{
-                    // JOptionPane.showMess
+                    g2.setColor(Color.GRAY);
+                    g2.drawString("No special stats", 15, y);
+                    y += 20;
+                }
+                if(item.type == Item.ItemType.WEAPON && item.attackX != null && !item.attackX.isEmpty()){
+                    y += 6;
+                    g2.setColor(Color.LIGHT_GRAY);
+                    g2.drawString("Attack Path:", 15, y);
+                    y += 8;
+
+                    int boxX = 15, boxY = y, boxW = (getWidth() - 30), boxH = 95;
+                    g2.setColor(new Color(35, 35, 45));
+                    g2.fillRect(boxX, boxY, boxW, boxH);
+                    g2.setColor(Color.DARK_GRAY);
+                    g2.drawRect(boxX, boxY, boxW, boxH);
+
+                    ArrayList<Point> pts = new ArrayList<>();
+                    pts.add(new Point(0, 0));
+                    int minX = 0, maxX = 0, minY = 0, maxY = 0;
+                    for(int i = 0; i < item.attackX.size(); i++){
+                        int rx = item.attackX.get(i) - item.startX;
+                        int ry = item.attackY.get(i) - item.startY;
+                        pts.add(new Point(rx, ry));
+                        minX = Math.min(minX, rx);
+                        maxX = Math.max(maxX, rx);
+                        minY = Math.min(minY, ry);
+                        maxY = Math.max(maxY, ry);
+                    }
+                    pts.add(new Point(0, 0));
+
+                    double spanX = Math.max(1, maxX - minX);
+                    double spanY = Math.max(1, maxY - minY);
+                    double scale = Math.min((boxW - 30) / spanX, (boxH - 30) / spanY);
+
+                    int offsetX = boxX + 15 + (int) ((boxW - 30 - spanX * scale) / 2) - (int) (minX * scale);
+                    int offsetY = boxY + 15 + (int) ((boxH - 30 - spanY * scale) / 2) - (int) (minY * scale);
+
+                    g2.setColor(Color.CYAN);
+                    for(int i = 0; i < pts.size() - 1; i++){
+                        int x1 = offsetX + (int) (pts.get(i).x * scale);
+                        int y1 = offsetY + (int) (pts.get(i).y * scale);
+                        int x2 = offsetX + (int) (pts.get(i + 1).x * scale);
+                        int y2 = offsetY + (int) (pts.get(i + 1).y * scale);
+                        g2.drawLine(x1, y1, x2, y2);
+                    }
+
+                    for(int i = 1; i < pts.size() - 1; i++){
+                        int wx = offsetX + (int) (pts.get(i).x * scale);
+                        int wy = offsetY + (int) (pts.get(i).y * scale);
+                        g2.setColor(Color.ORANGE);
+                        g2.fillOval(wx - 3, wy - 3, 7, 7);
+                    }
+                    g2.setColor(Color.GREEN);
+                    g2.fillOval(offsetX - 4, offsetY - 4, 8, 8);
                 }
             }
-        });
+        };
+        tooltipPanel.setOpaque(true);
+        // tooltipPanel.setBackground(new Color(20, 20, 26, 240));
+        hoverTooltip.add(tooltipPanel);
 
-        dropItem.addActionListener(e -> {
-            int index = itemListView.getSelectedIndex();
-            if(index != -1){
-                Item selected = movement.inventory.get(index);
-                if(selected == movement.equippedWeapon){
-                    movement.equippedWeapon = null;
+        JButton[] slotButtons = new JButton[120];
+        final int[] heldSlotIndex = {-1};
+
+        ActionListener slotClickListener = e -> {
+            JButton btn = (JButton) e.getSource();
+            int slotIdx = (int) btn.getClientProperty("slotIndex");
+
+            if(heldSlotIndex[0] == -1){
+                if(movement.inventory[slotIdx] != null){
+                    heldSlotIndex[0] = slotIdx;
+                    slotButtons[slotIdx].setBorder(BorderFactory.createLineBorder(Color.CYAN, 3));
                 }
-                selected.isInInventory = false;
-                selected.isEquipped = false;
-                selected.x = movement.getPlayerX();
-                selected.y = movement.getPlayerY();
+            }else{
+                int srcIdx = heldSlotIndex[0];
+                if(srcIdx != slotIdx){
+                    Item temp = movement.inventory[srcIdx];
+                    movement.inventory[srcIdx] = movement.inventory[slotIdx];
+                    movement.inventory[slotIdx] = temp;
+                    movement.updateEquippedWeaponFromHotbar();
 
-                movement.worldItems.add(selected);
-                movement.inventory.remove(index);
+                }
+                heldSlotIndex[0] = -1;
                 inventoryDialog.dispose();
                 openInventoryWindow();
             }
-        });
+        };
 
-        popupMenu.add(equipItem);
-        popupMenu.add(dropItem);
+        for(int i = 0; i < 120; i++){
+            final int idx = i;
+            JButton slotBtn = new JButton();
+            slotBtn.putClientProperty("slotIndex", i);
+            slotBtn.setPreferredSize(new Dimension(42, 42));
+            slotBtn.setBackground(i < 10 ? new Color(90, 90, 90) : new Color(70, 70, 70));
+            slotBtn.setFocusPainted(false);
 
-        itemListView.addMouseListener(new MouseAdapter(){
-            public void mousePressed(MouseEvent e){
-                if(SwingUtilities.isRightMouseButton(e) || e.getClickCount() == 2){
-                    int index = itemListView.locationToIndex(e.getPoint());
-                    if(index != -1){
-                        itemListView.setSelectedIndex(index);
-                        popupMenu.show(itemListView, e.getX(), e.getY());
+            Item item = movement.inventory[i];
+            if(item != null){
+                slotBtn.setBackground(item.color != null ? item.color : Color.WHITE);
+                slotBtn.setToolTipText(item.name + " (" + item.type + ")");
+            }
+
+            MouseAdapter hoverTracker = new MouseAdapter(){
+                private void updateTooltipPosition(MouseEvent e){
+                    Item current = movement.inventory[idx];
+                    if(current != null){
+                        hoveredItemRef[0] = current;
+
+                        int maxChars = current.name != null ? current.name.length() : 10;
+                        if(current.type != null){
+                            maxChars = Math.max(maxChars, ("Type: " + current.type.name()).length());
+                        }
+                        if(current.effects != null && !current.effects.isEmpty()){
+                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : current.effects.entrySet()){
+                                String label = entry.getKey().name().replace("_", " ") + ": " + entry.getValue();
+                                maxChars = Math.max(maxChars, label.length());
+                            }
+                        }else{
+                            maxChars = Math.max(maxChars, "No special stats".length());
+                        }
+
+                        int dynamicWidth = Math.max(230, 30 + (maxChars * 9));
+
+                        int effectLines = (current.effects != null && !current.effects.isEmpty()) ? current.effects.size() : 1;
+                        boolean hasPath = current.type == Item.ItemType.WEAPON && current.attackX != null && !current.attackX.isEmpty();
+                        int height = 70 + (effectLines * 22) + (hasPath ? 115 : 10);
+
+                        hoverTooltip.setSize(dynamicWidth, height);
+                        Point screenPt = e.getLocationOnScreen();
+                        hoverTooltip.setLocation(screenPt.x + 14, screenPt.y + 14);
+                        if(!hoverTooltip.isVisible()){
+                            hoverTooltip.setVisible(true);
+                        }
+                        tooltipPanel.repaint();
+                    }else{
+                        hoverTooltip.setVisible(false);
                     }
                 }
+                @Override 
+                public void mouseEntered(MouseEvent e){
+                    updateTooltipPosition(e);
+                }
+                @Override 
+                public void mouseMoved(MouseEvent e){
+                    updateTooltipPosition(e);
+                }
+                @Override 
+                public void mouseExited(MouseEvent e){
+                    hoverTooltip.setVisible(false);
+                }
+            };
+
+            slotBtn.addActionListener(slotClickListener);
+            slotBtn.addMouseMotionListener(hoverTracker);
+            slotBtn.addMouseListener(hoverTracker);
+            slotButtons[i] = slotBtn;
+            gridPanel.add(slotBtn);
+        }
+        inventoryDialog.addWindowListener(new WindowAdapter(){
+            @Override 
+            public void windowClosed(WindowEvent e){
+                hoverTooltip.dispose();
             }
         });
-        
-        inventoryDialog.add(new JLabel(" Right-click items to Equip or Drop:", JLabel.CENTER), BorderLayout.NORTH);
+        JScrollPane scrollPane = new JScrollPane(gridPanel);
+        inventoryDialog.add(new JLabel(" Top 10 slots represent inventory", JLabel.CENTER), BorderLayout.NORTH);
         inventoryDialog.add(scrollPane, BorderLayout.CENTER);
         inventoryDialog.setLocationRelativeTo(this);
         inventoryDialog.setVisible(true);
 
     }
+
+
+
 
     //handling winning
     public static void win() {
@@ -3159,7 +3320,7 @@ public class MapEditorWindow extends JFrame{
             String kind = defaultKind;
             int itemMapID = targetMapID;
             
-            String[] properties = rawItem.split(",(?![^\\[]*\\])");
+            String[] properties = rawItem.split(",(?![^\\[]*\\])(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
             for(String prop : properties){
                 String[] kv = prop.split(":");
                 if(kv.length == 2){
@@ -3332,7 +3493,7 @@ public class MapEditorWindow extends JFrame{
                         case "height": height = Integer.parseInt(val); break;
                         case "name": name = val; break;
                         case "type": type = val; break;
-                        case "effects": effects = val; break;
+                        case "effects": effects = val.replace("\"", "").trim(); break;
                         case "reverseDirection": reverse = Boolean.parseBoolean(val); break;
                         case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(val); break;
                         case "colorRGB": color = new Color(Integer.parseInt(val)); break;
@@ -3442,7 +3603,7 @@ public class MapEditorWindow extends JFrame{
                 if(item.mapID == targetMapID){
                     if(!first) sb.append(",\n");
                     first = false;
-                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"moveWithPlayer\"%b}", 
+                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"moveWithPlayer\":%b}", 
                             item.name, item.type.name(), item.color.getRGB(), item.startX, item.startY, item.width, item.height, serializeEffects(item.effects), item.reverseDirection,
                             item.attackX.toString(), item.attackY.toString(), item.speed.toString(), item.isSpeed.toString(), item.moveWithPlayer);
                     sb.append(jsonStr);
@@ -3579,7 +3740,8 @@ public class MapEditorWindow extends JFrame{
 
     private java.util.Map<ItemRegistry.Effect, Double> parseEffects(String effectsStr){
         java.util.Map<ItemRegistry.Effect, Double> map = new java.util.LinkedHashMap<>();
-        if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null")){
+        if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null") && !effectsStr.equals("[]")){
+            effectsStr = effectsStr.replace("\"", "").trim();
             String[] pairs = effectsStr.split(",");
             for(String p : pairs){
                 String[] kv = p.split(":");
