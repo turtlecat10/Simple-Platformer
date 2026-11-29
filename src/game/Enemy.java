@@ -21,6 +21,9 @@ public abstract class Enemy {
     public boolean hasPathfinding = false;
     public GameObject standingOnPlatform = null;
 
+    public double burnDamagePerTick = 0;
+    public int burnTimerFrames = 0;
+
     public boolean canBeHit = true;
 
     public Enemy(int x, int y, int width, int height, int mapID, double velX){
@@ -271,6 +274,23 @@ public abstract class Enemy {
             currentHealth -= amount;
             canBeHit = false;
             if(currentHealth < 0) currentHealth = 0;
+        }
+    }
+
+    public void applyBurn(double damagePerTick, int durationFrames){
+        this.burnDamagePerTick = damagePerTick;
+        this.burnTimerFrames = durationFrames;
+    }
+
+    public void updateBurnEffect(){
+        if(burnTimerFrames > 0 && !isDead){
+            burnTimerFrames--;
+            if(burnTimerFrames % 60 == 0){
+                currentHealth -= burnDamagePerTick;
+                if(currentHealth <= 0){
+                    isDead = true;
+                }
+            }
         }
     }
 }

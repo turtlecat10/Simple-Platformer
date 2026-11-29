@@ -4,6 +4,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Map;
 
 public class MapEditorWindow extends JFrame{
     //saving
@@ -523,7 +524,11 @@ public class MapEditorWindow extends JFrame{
                 selectedEnemy = null;
                 selectedObject = null;
                 selectedItem = null;
+                gameCanvas.getMovement().playerCurrentHealth = gameCanvas.getMovement().playerMaxHealth;
                 for(Enemy enemy : gameCanvas.getMovement().getEnemies()){
+                    enemy.burnDamagePerTick = 0;
+                    enemy.burnTimerFrames = 0;
+                    enemy.currentHealth = enemy.maxHealth;
                     if(enemy instanceof FlyingEnemy){
                         FlyingEnemy fe = (FlyingEnemy) enemy;
                         fe.setAngle(0);
@@ -1772,6 +1777,7 @@ public class MapEditorWindow extends JFrame{
                             String effects = "";
                             Color color = Color.YELLOW;
                             boolean reverse = false;
+                            boolean moveWithPlayer = false;
                             ArrayList<Integer> relX = new ArrayList<>();
                             ArrayList<Integer> relY = new ArrayList<>();
                             ArrayList<Double> spd = new ArrayList<>();
@@ -1789,6 +1795,7 @@ public class MapEditorWindow extends JFrame{
                                     case "effects": effects = v; break;
                                     case "colorRGB": color = new Color(Integer.parseInt(v)); break;
                                     case "reverseDirection": reverse = Boolean.parseBoolean(v); break;
+                                    case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(v); break;
                                     case "attackX":
                                         if(!v.isEmpty() && !v.equals("[]")) for(String s : v.replace("[","").replace("]","").split(",")) if(!s.trim().isEmpty()) relX.add(Integer.parseInt(s.trim()));
                                         break;
@@ -1809,14 +1816,15 @@ public class MapEditorWindow extends JFrame{
                                 absAttackX.add(x + relX.get(i));
                                 absAttackY.add(y + relY.get(i));
                             }
-                            Item created = new Item(templateName, type, color, x, y, width, height, mapID, effects, reverse, absAttackX, absAttackY, spd, isSpd);
+                            java.util.Map<ItemRegistry.Effect, Double> effectMap = parseEffects(effects);
+                            Item created = new Item(templateName, type, color, x, y, width, height, mapID, effectMap, reverse, moveWithPlayer, absAttackX, absAttackY, spd, isSpd);
                             return created;
                         }
                     }
                 }
             }catch(Exception ex){}
         }
-        return new Item(templateName, type, Color.YELLOW, x, y, 32, 32, mapID, "", false, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        return new Item(templateName, type, Color.YELLOW, x, y, 32, 32, mapID, new java.util.LinkedHashMap<ItemRegistry.Effect, Double>(), false, false, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
     }
 
     //clearing points
@@ -2090,7 +2098,7 @@ public class MapEditorWindow extends JFrame{
         enemyProperty.setLayout(new BorderLayout());
         enemyProperty.getRootPane().setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        JPanel formPanel = new JPanel(new GridLayout(7, 2, 10, 10));
+        JPanel formPanel = new JPanel(new GridLayout(10, 2, 10, 10));
 
         formPanel.add(new JLabel("Speed"));
         double initialSpeed = enemy.velX;
@@ -2223,28 +2231,6 @@ public class MapEditorWindow extends JFrame{
                 double newRegen = Double.parseDouble(txtRegen.getText().trim());
                 boolean newPathfinding = chkPathfinding.isSelected();
                 newDamage = Double.parseDouble(txtDamage.getText().trim());
-
-                // propertyEditingEnemy.velX = newVelX;
-                // propertyEditingEnemy.width = newWidth;
-                // propertyEditingEnemy.height = newHeight;
-                // propertyEditingEnemy.maxHealth = newMaxHealth;
-                // propertyEditingEnemy.regeneration = newRegen;
-                // propertyEditingEnemy.hasPathfinding = newPathfinding;
-
-                // if(propertyEditingEnemy instanceof FlyingEnemy && conditionalPanelFlying.isVisible()){
-                //     try{
-                //         ((FlyingEnemy)propertyEditingEnemy).setXRange(Double.parseDouble(txtXRange.getText().trim()));
-                //         ((FlyingEnemy)propertyEditingEnemy).setYRange(Double.parseDouble(txtYRange.getText().trim()));
-                //     }catch (NumberFormatException ex){
-                //     }
-                // }
-                // if(propertyEditingEnemy instanceof JumpingEnemy && conditionalPanelJumping.isVisible()){
-                //     try{
-                //         ((JumpingEnemy)propertyEditingEnemy).setJumpHeight(Double.parseDouble(txtJumpHeight.getText().trim()));
-                //         ((JumpingEnemy)propertyEditingEnemy).setIntervalMax(Integer.parseInt(txtIntervalMax.getText().trim()));
-                //         ((JumpingEnemy)propertyEditingEnemy).setIntervalMin(Integer.parseInt(txtIntervalMin.getText().trim()));
-                //     }catch(NumberFormatException ex){}
-                // }
 
                 String selectedDisplayName = (String) enemyTypeDropdown.getSelectedItem();
                 EnemyRegistry selectedRegistry = EnemyRegistry.fromDisplayName(selectedDisplayName);
@@ -2380,6 +2366,11 @@ public class MapEditorWindow extends JFrame{
         });
         formPanel.add(btnColor);
 
+        JCheckBox chkMoveWithPlayer = new JCheckBox("Move With Player (Sword vs Projectile)", item.moveWithPlayer);
+        formPanel.add(new JLabel("Movement Style:"));
+        formPanel.add(chkMoveWithPlayer);
+
+
         JPanel effectsPanel = new JPanel(new BorderLayout(5, 5));
         effectsPanel.setBorder(BorderFactory.createTitledBorder("Item Effects Manager"));
 
@@ -2395,36 +2386,32 @@ public class MapEditorWindow extends JFrame{
         effectInputRow.add(btnAddOrUpdateEffect);
         effectInputRow.add(btnRemoveEffect);
 
-        java.util.Map<String, String> effectMap = new java.util.LinkedHashMap<>();
-        if(item.effects != null && !item.effects.trim().isEmpty()){
-            String[] pairs = item.effects.split(",");
-            for(String p : pairs){
-                String[] kv = p.split(":");
-                if(kv.length == 2){
-                    effectMap.put(kv[0].trim().toUpperCase(), kv[1].trim());
-                }
-            }
-        }
+        java.util.Map<ItemRegistry.Effect, Double> effectMap = new java.util.LinkedHashMap<>(item.effects  != null ? item.effects : new java.util.HashMap<>());
 
         DefaultListModel<String> effectListModel = new DefaultListModel<>();
         Runnable refreshEffectList = () -> {
             effectListModel.clear();
-            for(java.util.Map.Entry<String, String> entry : effectMap.entrySet()){
-                effectListModel.addElement(entry.getKey() + " : " + entry.getValue());
+            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : effectMap.entrySet()){
+                effectListModel.addElement(entry.getKey().name() + " : " + entry.getValue());
             }
         };
+
         refreshEffectList.run();
         JList<String> lstEffects = new JList<>(effectListModel);
         JScrollPane effectScrollPane = new JScrollPane(lstEffects);
         effectScrollPane.setPreferredSize(new Dimension(200, 80));
 
         btnAddOrUpdateEffect.addActionListener(ae -> {
-            String selectedType = (String) cmbEffectType.getSelectedItem();
+            ItemRegistry.Effect selectedType = (ItemRegistry.Effect) cmbEffectType.getSelectedItem();
             String val = txtEffectVal.getText().trim();
             if(!val.isEmpty()){
-                effectMap.put(selectedType, val);
-                refreshEffectList.run();
-                txtEffectVal.setText("");
+                try{
+                    effectMap.put(selectedType, Double.parseDouble(val));
+                    refreshEffectList.run();
+                    txtEffectVal.setText("");
+                }catch(NumberFormatException ex){
+                    JOptionPane.showMessageDialog(itemDialog, "Please enter a valid numeric value.");
+                }
             }else{
                 JOptionPane.showMessageDialog(itemDialog, "Please enter a value for the effect.");
             }
@@ -2434,7 +2421,7 @@ public class MapEditorWindow extends JFrame{
             String selectedItemStr = lstEffects.getSelectedValue();
             if(selectedItemStr != null){
                 String key = selectedItemStr.split(":")[0].trim();
-                effectMap.remove(key);
+                effectMap.remove(ItemRegistry.Effect.valueOf(key));
                 refreshEffectList.run();
             }
         });
@@ -2545,6 +2532,7 @@ public class MapEditorWindow extends JFrame{
         waypointPanel.add(new JLabel("Attack Facing Mode:"));
         waypointPanel.add(btnReverseDirection);
 
+
         itemSegmentDropdown.addActionListener(e -> {
             if(itemSegmentDropdown.getItemCount() > 0 && itemSegmentDropdown.getSelectedIndex() != -1){
                 selectedItemWaypointIndex = itemSegmentDropdown.getSelectedIndex();
@@ -2601,15 +2589,10 @@ public class MapEditorWindow extends JFrame{
                 item.mapID = Integer.parseInt(txtMapID.getText().trim());
                 item.type = (Item.ItemType) cmbType.getSelectedItem();
                 item.color = chosenColor[0];
+                item.moveWithPlayer = chkMoveWithPlayer.isSelected();
+                item.reverseDirection = btnReverseDirection.isSelected();
 
-                StringBuilder sb = new StringBuilder();
-                int idx = 0;
-                for(java.util.Map.Entry<String, String> entry : effectMap.entrySet()){
-                    if(idx > 0) sb.append(", ");
-                    sb.append(entry.getKey()).append(":").append(entry.getValue());
-                    idx++;
-                }
-                item.effects = sb.toString();
+                item.effects = new java.util.LinkedHashMap<>(effectMap);
 
                 int wpIdx = itemSegmentDropdown.getSelectedIndex();
                 if(wpIdx >= 0 && wpIdx < item.attackX.size() && !itemTxtWpX.getText().isEmpty()){
@@ -2678,7 +2661,6 @@ public class MapEditorWindow extends JFrame{
         }catch(Exception e){}
     }
     
-
     private void saveItemTemplateManual(Item item, String filePath){
         java.io.File file = new java.io.File(filePath);
         ArrayList<String> existingTemplates = new ArrayList<>();
@@ -2710,9 +2692,9 @@ public class MapEditorWindow extends JFrame{
             relY.add(item.attackY.get(i) - item.y);
         }
 
-        String jsonStr = String.format("{\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"reverseDirection\":%b}",
-            item.name, item.type.name(), item.color.getRGB(), item.width, item.height, item.effects,
-            relX.toString(), relY.toString(), item.speed.toString(), item.isSpeed.toString(), item.reverseDirection);
+        String jsonStr = String.format("{\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"reverseDirection\":%b, \"moveWithPlayer\":%b}",
+            item.name, item.type.name(), item.color.getRGB(), item.width, item.height, serializeEffects(item.effects),
+            relX.toString(), relY.toString(), item.speed.toString(), item.isSpeed.toString(), item.reverseDirection, item.moveWithPlayer);
         
         existingTemplates.add(jsonStr);
 
@@ -3322,6 +3304,7 @@ public class MapEditorWindow extends JFrame{
                 String name = "COIN", type = "MISC", effects = "";
                 Color color = Color.YELLOW;
                 Boolean reverse = false;
+                Boolean moveWithPlayer = false;
 
                 ArrayList<Integer> attX = new ArrayList<>();
                 ArrayList<Integer> attY = new ArrayList<>();
@@ -3342,6 +3325,7 @@ public class MapEditorWindow extends JFrame{
                         case "type": type = val; break;
                         case "effects": effects = val; break;
                         case "reverseDirection": reverse = Boolean.parseBoolean(val); break;
+                        case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(val); break;
                         case "colorRGB": color = new Color(Integer.parseInt(val)); break;
                         case "attackX":
                             if(!val.isEmpty() && !val.equals("[]")) for(String s : val.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) attX.add(Integer.parseInt(s.trim()));
@@ -3357,7 +3341,8 @@ public class MapEditorWindow extends JFrame{
                             break;
                     }
                 }
-                Item importedItem = new Item(name, Item.ItemType.valueOf(type), color, x, y, width, height, itemMapID, effects, reverse, attX, attY, spd, isSpd);
+                Map<ItemRegistry.Effect, Double> effectsMap = parseEffects(effects);
+                Item importedItem = new Item(name, Item.ItemType.valueOf(type), color, x, y, width, height, itemMapID, effectsMap, reverse, moveWithPlayer, attX, attY, spd, isSpd);
                 if(gameCanvas.getMovement() != null && gameCanvas.getMovement().worldItems != null){
                     gameCanvas.getMovement().worldItems.add(importedItem);
                 }
@@ -3450,9 +3435,9 @@ public class MapEditorWindow extends JFrame{
                 if(item.mapID == targetMapID){
                     if(!first) sb.append(",\n");
                     first = false;
-                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s}", 
-                            item.name, item.type.name(), item.color.getRGB(), item.startX, item.startY, item.width, item.height, item.effects, item.reverseDirection,
-                            item.attackX.toString(), item.attackY.toString(), item.speed.toString(), item.isSpeed.toString());
+                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"moveWithPlayer\"%b}", 
+                            item.name, item.type.name(), item.color.getRGB(), item.startX, item.startY, item.width, item.height, serializeEffects(item.effects), item.reverseDirection,
+                            item.attackX.toString(), item.attackY.toString(), item.speed.toString(), item.isSpeed.toString(), item.moveWithPlayer);
                     sb.append(jsonStr);
                 }
             }
@@ -3554,6 +3539,60 @@ public class MapEditorWindow extends JFrame{
         gameCanvas.loadLevel(activeEditingMapID);
         gameCanvas.repaint();
     }
+
+    private Map<ItemRegistry.Effect, Double> parseEffects1(String effectsStr){
+        Map<ItemRegistry.Effect, Double> map = new java.util.LinkedHashMap<>();
+        if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null")){
+            String[] pairs = effectsStr.split(",");
+            for(String p : pairs){
+                String[] kv = p.split(":");
+                if(kv.length == 2){
+                    try{
+                        ItemRegistry.Effect fx = ItemRegistry.Effect.valueOf(kv[0].trim().toUpperCase());
+                        double val = Double.parseDouble(kv[1].trim());
+                        map.put(fx, val);
+                    }catch (Exception e) {}
+                }
+            }
+        }
+        return map;
+    }
+
+    private String serializeEffects(Map<ItemRegistry.Effect, Double> effectsMap){
+        if(effectsMap == null || effectsMap.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int idx = 0;
+        for(Map.Entry<ItemRegistry.Effect, Double> entry : effectsMap.entrySet()){
+            if(idx > 0) sb.append(",");
+            sb.append(entry.getKey().name()).append(":").append(entry.getValue());
+            idx++;
+        }
+        return sb.toString();
+    }
+
+    private java.util.Map<ItemRegistry.Effect, Double> parseEffects(String effectsStr){
+        java.util.Map<ItemRegistry.Effect, Double> map = new java.util.LinkedHashMap<>();
+        if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null")){
+            String[] pairs = effectsStr.split(",");
+            for(String p : pairs){
+                String[] kv = p.split(":");
+                if(kv.length == 2){
+                    try{
+                        String keyName = kv[0].trim().toUpperCase();
+                        double val = Double.parseDouble(kv[1].trim());
+                        for(ItemRegistry.Effect fx : ItemRegistry.Effect.values()){
+                            if(fx.name().equalsIgnoreCase(keyName)){
+                                map.put(fx, val);
+                                break;
+                            }
+                        }
+                    }catch(Exception e){}
+                }
+            }
+        }
+        return map;
+    }
+
 
     public void updateMapIDField(String text){ if(txtMapID != null) txtMapID.setText(text);}
     public void setCurrentlyLoadedMapID(int id){ this.currentlyLoadedMapID = id;}

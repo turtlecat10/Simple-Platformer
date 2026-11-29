@@ -5,6 +5,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.awt.Point;
+import java.util.Map;
 
 public class Item {
     public enum ItemType{ WEAPON, CONSUMABLE, MISC, NONE}
@@ -18,21 +19,23 @@ public class Item {
     public boolean isInInventory = false;
     public boolean isEquipped = false;
     public int mapID;
-    public String effects;
+    public Map<ItemRegistry.Effect, Double> effects;
     public ArrayList<Integer> attackX, attackY;
     public ArrayList<Double> speed;
     public ArrayList<Boolean> isSpeed;
 
     public boolean isAttacking = false;
+    public boolean isThrown = false;
     public int attackWaypointIndex = 0;
     public double attackProgress = 0.0;
     public double currentAttackX, currentAttackY;
 
     public boolean reverseDirection;
+    public boolean moveWithPlayer;
     public ArrayList<Point> activeAttackPoints = new ArrayList<>();
     public int inventoryNumber = 0;
 
-    public Item(String name, ItemType type, Color color, int x, int y, int width, int height, int mapID, String effects, boolean reverse, ArrayList<Integer> attackX, ArrayList<Integer> attackY, ArrayList<Double> speed, ArrayList<Boolean> isSpeed){
+    public Item(String name, ItemType type, Color color, int x, int y, int width, int height, int mapID, Map<ItemRegistry.Effect, Double> effects, boolean reverse, boolean moveWithPlayer, ArrayList<Integer> attackX, ArrayList<Integer> attackY, ArrayList<Double> speed, ArrayList<Boolean> isSpeed){
         this.name = name;
         this.type = type;
         this.color = color;
@@ -43,8 +46,9 @@ public class Item {
         this.width = width;
         this.height = height;
         this.mapID = mapID;
-        this.effects = effects;
+        this.effects = effects != null ? new java.util.LinkedHashMap<>(effects) : new java.util.LinkedHashMap<>();
         this.reverseDirection = reverse;
+        this.moveWithPlayer = moveWithPlayer;
         this.attackX = attackX;
         this.attackY = attackY; 
         this.speed = speed;

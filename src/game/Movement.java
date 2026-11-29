@@ -18,6 +18,11 @@ public class Movement {
     private double currentVelocityX = 0.0;
 
 
+    private double currentAttackAngle = 0.0;
+
+    private boolean facingRight = true;
+
+
     public double playerMaxHealth = 100.0;
     public double playerCurrentHealth = 100.0;
     private int playerInvulnerabilityTimer = 0;
@@ -190,8 +195,15 @@ public class Movement {
             playerInvulnerabilityTimer--;
         }
 
+
         if(isGrounded){
             hasDoubleJumped = false;
+        }
+
+        int currentDirX = 0;
+        if(left != right){
+            currentDirX = left ? -1 : 1;
+            facingRight = !left;
         }
 
         // --- 1. UPDATE MOVING PLATFORMS *BEFORE* COLLISION CHECKS ---
@@ -207,6 +219,7 @@ public class Movement {
                 if(enemy.mapID == currentMap && !enemy.isDead){
                     boolean wasDead = enemy.isDead;
                     enemy.applyPlatformInteractions(objects, currentMap);
+                    enemy.updateBurnEffect();
                     if(enemy.currentHealth < enemy.maxHealth){
                         enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + enemy.regeneration);
                     }
@@ -222,7 +235,20 @@ public class Movement {
             if(atkPoints == null || atkPoints.isEmpty()){
                 equippedWeapon.isAttacking = false;
             }else{
-                atkPoints.set(atkPoints.size() - 1, new Point((int) playerX, (int) playerY));
+                if(equippedWeapon.moveWithPlayer && atkPoints.size() > 2){
+
+                    atkPoints.set(0, new Point((int) playerX, (int) playerY));
+                    atkPoints.set(atkPoints.size() - 1, new Point((int) playerX, (int) playerY));
+
+                    for(int i = 1; i < atkPoints.size() - 1; i++){
+                        int origOffX = equippedWeapon.attackX.get(i - 1) - equippedWeapon.startX;
+                        int origOffY = equippedWeapon.attackY.get(i - 1) - equippedWeapon.startY;
+                        Point rotated = rotateOffset(origOffX, origOffY, currentAttackAngle, equippedWeapon.reverseDirection);
+                        atkPoints.set(i, new Point((int) playerX + rotated.x, (int) playerY + rotated.y));
+                    }
+                }else{
+                    atkPoints.set(atkPoints.size() - 1, new Point((int) playerX, (int) playerY));
+                }
 
                 int targetIdx = equippedWeapon.attackWaypointIndex;
                 if(targetIdx < atkPoints.size() - 1){
@@ -253,25 +279,79 @@ public class Movement {
                     }
                 }
                 Rectangle weaponHitbox = equippedWeapon.getBounds();
+                java.util.Set<Enemy> hitEnemiesThisTick = new java.util.HashSet<>();
                 for(Enemy enemy : enemies){
                     if(enemy.mapID == currentMap && !enemy.isDead){
                         if(weaponHitbox.intersects(enemy.getBounds())){
                             if(equippedWeapon.effects == null || equippedWeapon.effects.isEmpty()) continue;
 
+                            hitEnemiesThisTick.add(enemy);
                             double totalDamage = 0;
-                            String[] effectsList = equippedWeapon.effects.split(",");
-                            for(String fx : effectsList){
-                                String[] kv = fx.split(":");
-                                if(kv.length == 2){
-                                    String key = kv[0].trim().toUpperCase();
-                                    if(key.contains("DAMAGE")){
-                                        try{
-                                            totalDamage += Double.parseDouble(kv[1].trim());
-                                        }catch(NumberFormatException e){}
-                                    }
+                            double fireDamage = 0;
+                            double lightningDamage = 0;
+                            int lightningBounces = 0;
+                            double bounceDistance = 150.0;
+
+                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : equippedWeapon.effects.entrySet()){
+                                switch(entry.getKey()){
+                                    case DAMAGE:
+                                        totalDamage += entry.getValue();
+                                        break;
+                                    case COLD_DAMAGE:
+                                        totalDamage+= entry.getValue();
+                                        break;
+                                    case FIRE_DAMAGE:
+                                        fireDamage += entry.getValue();
+                                        totalDamage += entry.getValue();
+                                        enemy.applyBurn(fireDamage * 0.03, 600);
+                                        break;
+                                    case LIGHTNING_DAMAGE:
+                                        lightningDamage += entry.getValue();
+                                        totalDamage += entry.getValue();
+                                        break;
+                                    case LIGHTNING_BOUNCE:
+                                        lightningBounces = entry.getValue().intValue();
+                                        break;
+                                    case LIGHTNING_BOUNCE_DISTANCE:
+                                        bounceDistance = entry.getValue();
+                                        break;
+                                    default:
+                                        break;
                                 }
                             }
                             enemy.takeDamage(totalDamage);
+
+                            if(lightningDamage > 0 && lightningBounces > 0){
+                                Enemy currentSource = enemy;
+                                java.util.Set<Enemy> bouncedEnemies = new java.util.HashSet<>();
+                                bouncedEnemies.add(currentSource);
+
+                                for(int b = 0; b < lightningBounces; b++){
+                                    Enemy nextTarget = null;
+                                    double minDst = bounceDistance + 1;
+                                    for(Enemy candidate : enemies){
+                                        if(candidate.mapID == currentMap && !candidate.isDead && !bouncedEnemies.contains(candidate)){
+                                            double dist = Math.hypot((candidate.x + candidate.width / 2) - (currentSource.x + currentSource.width / 2),  (candidate.y - candidate.height/2) - (currentSource.y - currentSource.height / 2));
+                                            if(dist <= bounceDistance && dist < minDst){
+                                                minDst = dist;
+                                                nextTarget = candidate;
+                                            }
+                                        }
+                                    }
+                                    if(nextTarget != null){
+                                        bouncedEnemies.add(nextTarget);
+                                        hitEnemiesThisTick.add(nextTarget);
+                                        nextTarget.takeDamage(lightningDamage);
+                                        if(nextTarget.currentHealth <= 0){
+                                            nextTarget.isDead = true;
+                                        }
+                                        currentSource = nextTarget;
+                                    }else{
+                                        break;
+                                    }
+                                }
+                            }
+
                             if(enemy.currentHealth <= 0){
                                 enemy.isDead = true;
                             }
@@ -290,8 +370,6 @@ public class Movement {
         // --- DASH INPUT TRIGGER ---
         if(dash && !isDashing && dashCooldownCounter == 0 && dashAble){
             dashDirectionX = 0;
-            int currentDirX = 0;
-            if(left != right) currentDirX = left ? -1 : 1;
 
             if(currentDirX != 0){
                 dashAble = false;
@@ -890,19 +968,39 @@ public class Movement {
         if(equippedWeapon != null && equippedWeapon.type == Item.ItemType.WEAPON){
             if(!equippedWeapon.isAttacking){
                 equippedWeapon.isAttacking = true;
+                equippedWeapon.isThrown = !equippedWeapon.moveWithPlayer;
                 equippedWeapon.attackWaypointIndex = 0;
                 equippedWeapon.attackProgress = 0.0;
+
                 if(equippedWeapon.activeAttackPoints == null){
                     equippedWeapon.activeAttackPoints = new ArrayList<>();
                 }
                 equippedWeapon.activeAttackPoints.clear();
                 equippedWeapon.activeAttackPoints.add(new Point((int) playerX, (int) playerY));
                 
+                if(equippedWeapon.reverseDirection){
+                    int dirX = 0;
+                    int dirY = 0;
+                    if(left) dirX = -1;
+                    else if(right) dirX = 1;
+                    if(up) dirY = -1;
+                    else if(down) dirY = 1;
+
+                    if(dirX == 0 && dirY == 0){
+                        dirX = facingRight ? 1 : -1;
+                    }
+                    currentAttackAngle = Math.atan2(dirY, dirX);
+                }else{
+                    currentAttackAngle = facingRight ? 0.0 : Math.PI;
+                }
+
                 if(equippedWeapon.attackX != null && !equippedWeapon.attackX.isEmpty()){
                     for(int i = 0; i < equippedWeapon.attackX.size(); i++){
                         int offX = equippedWeapon.attackX.get(i) - equippedWeapon.startX;
                         int offY = equippedWeapon.attackY.get(i) - equippedWeapon.startY;
-                        equippedWeapon.activeAttackPoints.add(new Point((int) playerX + offX, (int) playerY + offY));
+
+                        Point rotated = rotateOffset(offX, offY, currentAttackAngle, equippedWeapon.reverseDirection);
+                        equippedWeapon.activeAttackPoints.add(new Point((int) playerX + rotated.x, (int) playerY + rotated.y));
                     }
                 }
 
@@ -913,6 +1011,18 @@ public class Movement {
                     equippedWeapon.currentAttackY = p.y;
                 }
             }
+        }
+    }
+
+    private Point rotateOffset(int offX, int offY, double angle, boolean allow8Way){
+        if(allow8Way){
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            int rotX = (int) Math.round(offX * cos - offY * sin);
+            int rotY = (int) Math.round(offX * sin + offY * cos);
+            return new Point(rotX, rotY);
+        }else{
+            return new Point(facingRight ? offX : -offX, offY);
         }
     }
 
