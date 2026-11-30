@@ -6,6 +6,8 @@ from there run the .exe and have fun!
 
 anything new added will be labeled "UPDATE (version #)" at the bottom of this file 
 
+
+control buttons arrow keys, z, x, c, f, e, 1-0
 controls: arrow keys for movement (down on magenta platforms to go through them) Z for zooming
 X for dashing (please don't press modifier keys (shift, ctrl, alt, etc..) it bugs slightly)
 red kills you, enemies (small moving guys) kill you
@@ -13,6 +15,8 @@ controls while editing: left/right click to place corner one, then again to plac
 middle click to select and object for editing/deletion
 esc to stop selecting an object (bit buggy currently)
 arrow keys to move around stage (may have to middle click on canvas first to activate)
+press c to pickup an item, f to attack with the currently selected item, and e to open inventory
+press 1-0 (1,2,3,4,5,6,7,8,9,0) to select a hotbar slot or scroll to move to another slot
 
 This is a platformer, when you enter it auto loads map 1, to edit simply click the platform type you want (right side)
 or click on the enemies button to select enemies to place, then click where you want to place, for objects you need
@@ -52,7 +56,15 @@ UPDATE 5:
     at a rate of 2 px/f). you can also save items as templates, where you can select that item later and place it down
     fully made.
     Weapons when they hit an enemy kill the enemy. 
+    Adds items! To pickup items, press "c" when on them, to equip them press "e" to go into inventory, right click and press equip, then press "f" to attack.
+    To use items, you click which item you want to place down, and place it (right or left click), when you place it, it should bring up the property editing menu, if not middle click to select it and click the edit properties button, from there you can edit how the item works. The way waypoints work is when you click add new waypoint, it places a waypoint. you can drag that waypoint around and it will show a line from the original object to that waypoint with a number in the middle, the number represents how fast it travels to that waypoint, (px/f is pixels per frame, and frames is number of frames to get from start to end), to edit you can either do that directly within the editing window, or double click on the number to edit directly.
+    When you attack with a weapon it goes from the player to the location of the waypoint relative to the original position (if the original waypoint position is 200 units in front of the item starting position, when the player attacks the weapon will travel till it is 200 units in front of the player and then travel back). you can add multiple waypoints, and it will travel sequentially to each waypoint then travel back.
 
+UPDATE 6:
+    modified inventory, if you hover over a weapon in your inventory it shows the information for that item (name, type, stats, path)
+    press 1-0 or scroll to move through the hotbar, attack with the currently selected object, also added actual effects to some of the damages
+    lightning damage, if it has bounces left bounces to other enemies and also does damage to them with a visual effect, fire makes them take
+    30% of original damage over 10 seconds, cold should slow them down (doesn't work yet)
 
 if you enjoyed playing please message me with what features you think i should add! (feedback is appreciated)
 also if you go into the src folder and look at levels.json you can copy/paste to let other people play your level 
