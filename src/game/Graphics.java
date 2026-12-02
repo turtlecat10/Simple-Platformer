@@ -327,7 +327,7 @@ public class Graphics extends JPanel implements ActionListener {
             public void actionPerformed(ActionEvent e){
                 if(isEditorMode) return;
                 if(movement != null && movement.equippedWeapon != null){
-                    movement.triggerWeaponAttack();
+                    movement.triggerAttackOrThrow();
                 }
             }
         });
@@ -666,15 +666,23 @@ public class Graphics extends JPanel implements ActionListener {
                         g2.setStroke(new java.awt.BasicStroke(2.0f));
                         g2.drawRect(item.x, item.y - item.height, item.width, item.height);
                         g2.setStroke(oldStroke);
+                        renderSelectedItemProjectilePath(g2, item);
                         if(item.type == Item.ItemType.WEAPON){
                             renderselectedItemAttackPath(g2, item);
                         }
+                        
                     }
                 }
             }
         }
         if(movement != null && movement.equippedWeapon != null && movement.equippedWeapon.isAttacking){
             movement.equippedWeapon.draw(g2);
+        }
+
+        if(movement != null && movement.activeProjectiles != null){
+            for(ThrownProjectile proj : movement.activeProjectiles){
+                proj.draw(g2, cameraX, cameraY);
+            }
         }
 
         for(int i = activeLightningEffects.size() -1; i >= 0; i--){
@@ -1051,7 +1059,7 @@ public class Graphics extends JPanel implements ActionListener {
     }
 
     private void renderselectedItemAttackPath(Graphics2D g2, Item item){
-        if(item.attackX == null || item.attackX.isEmpty()) return;
+        if(item.attackX == null || item.attackX.isEmpty() || item.isProjectile) return;
 
         ArrayList<Point> points = new ArrayList<>();
 
@@ -1114,6 +1122,35 @@ public class Graphics extends JPanel implements ActionListener {
             }
             g2.setStroke(oldStroke);
         }
+    }
+
+    private void renderSelectedItemProjectilePath(Graphics2D g2, Item item){
+        if(!item.isProjectile) return;
+
+        Stroke oldStroke = g2.getStroke();
+
+        g2.setColor(new Color(255, 165, 0, 180));
+        g2.setStroke(new java.awt.BasicStroke(2.0f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 1.0f, new float[]{4f}, 0f));
+
+        double simX = item.x + item.width / 2;
+        double simY = item.y - item.height / 2;
+        double vx = item.throwSpeed;
+        double vy = -item.throwSpeed * 0.4;
+        double gravity = item.projectileGravity;
+
+        Point prevPt = new Point((int) simX, (int) simY);
+
+        for(int t = 0; t < 300; t++){
+            simX += vx;
+            simY += vy;
+            vy += gravity;
+
+            Point nextPt = new Point((int) simX, (int) simY);
+            g2.drawLine(prevPt.x, prevPt.y, nextPt.x, nextPt.y);
+            prevPt = nextPt;
+        }
+
+        g2.setStroke(oldStroke);
     }
 
     public int getTileSize(){return this.tileSize;}

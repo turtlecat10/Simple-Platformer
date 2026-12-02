@@ -47,6 +47,9 @@ public class Movement {
     private int dashDirectionY = 0;
     private boolean dashAble = false;
 
+
+    public ArrayList<ThrownProjectile> activeProjectiles = new ArrayList<>();
+
     // Jumping
     private final double initialJumpForce = -7.2;
     private final double holdJumpBoost = -0.9;
@@ -373,6 +376,74 @@ public class Movement {
                         }else{
                             enemy.canBeHit = true;
                         }
+                    }
+                }
+            }
+        }
+        if(!activeProjectiles.isEmpty()){
+            for(int i = activeProjectiles.size() - 1; i>= 0; i--){
+                ThrownProjectile proj = activeProjectiles.get(i);
+                proj.update();
+
+                Rectangle projRect = new Rectangle((int) proj.x, (int) proj.y - proj.height, proj.width, proj.height);
+
+                boolean hitSolid = false;
+                for(GameObject obj : objects){
+                    if(obj.mapID == currentMap && obj.type == GameObject.Type.solid){
+                        Rectangle objRect = new Rectangle(obj.currentX, obj.currentY - obj.height, obj.width, obj.height);
+                        if(projRect.intersects(objRect)){
+                            hitSolid = true;
+                            break;
+                        }
+                    }
+                }
+
+                boolean collided = hitSolid;
+
+                Rectangle playerRect = new Rectangle((int)playerX, (int) playerY - playerSize, playerSize, playerSize);
+                if(!collided && proj.timer > 5 && projRect.intersects(playerRect)){
+                    applyItemEffectsToPlayer(proj.item, currentMap);
+                    collided = true;
+                }
+
+                if(!collided){
+                    for(Enemy enemy : enemies){
+                        if(enemy.mapID == currentMap && !enemy.isDead){
+                            Rectangle enemyRect = new Rectangle(enemy.x, enemy.y - enemy.height, enemy.width, enemy.height);
+                            if(projRect.intersects(enemyRect)){
+                                applyItemEffectsToEnemy(proj.item, enemy);
+                                collided = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if(hitSolid || proj.y > worldHeight){
+                    if(proj.item.type != Item.ItemType.WEAPON){
+                        Item landedItem = proj.item;
+                        landedItem.x = (int) proj.x;
+                        landedItem.y = (int) proj.y;
+                        landedItem.isInInventory = false;
+                        landedItem.isEquipped = false;
+                        landedItem.isAttacking = false;
+                        worldItems.add(landedItem);
+                    }
+                    if(!activeProjectiles.isEmpty()){
+                        activeProjectiles.remove(i);
+                    }
+                }else if(collided){
+                    if(proj.item.type != Item.ItemType.WEAPON){
+                        Item landedItem = proj.item;
+                        landedItem.x = (int) proj.x;
+                        landedItem.y = (int) proj.y;
+                        landedItem.isInInventory = false;
+                        landedItem.isEquipped = false;
+                        landedItem.isAttacking = false;
+                        worldItems.add(landedItem);
+                    }
+                    if(!activeProjectiles.isEmpty()){
+                        activeProjectiles.remove(i);
                     }
                 }
             }
@@ -973,6 +1044,14 @@ public class Movement {
                     }
                 }
             }
+            for(ThrownProjectile proj : activeProjectiles){
+                Item item = proj.item;
+                if(item != null){
+                    item.resetToStart();
+                    worldItems.add(item);
+                }
+            }
+            activeProjectiles.clear();
         }
     }
 
@@ -1118,6 +1197,56 @@ public class Movement {
             if(equippedWeapon != null){
                 equippedWeapon.isEquipped = false;
                 equippedWeapon = null;
+            }
+        }
+    }
+
+    public void triggerAttackOrThrow(){
+        Item selectedItem = inventory[selectedHotbarIndex];
+        if(selectedItem!= null && selectedItem.isProjectile){
+            activeProjectiles.add(new ThrownProjectile(selectedItem, playerX, playerY, facingRight));
+
+            if(selectedItem.type != Item.ItemType.WEAPON){
+                inventory[selectedHotbarIndex] = null;
+                updateEquippedWeaponFromHotbar();
+            }
+        }else if(equippedWeapon != null){
+            triggerWeaponAttack();
+        }
+    }
+
+    public void applyItemEffectsToPlayer(Item item, int currentMap){
+        if(item.effects != null){
+            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
+                if(entry.getKey().name().contains("DAMAGE")){
+                    playerCurrentHealth = Math.max(0, playerCurrentHealth - entry.getValue());
+                    if(playerCurrentHealth <= 0) triggerDeathSequence(currentMap);
+                }
+                switch(entry.getKey()){
+                    case HEALING:
+                        playerCurrentHealth = Math.min(playerMaxHealth, playerCurrentHealth + entry.getValue());
+                        break;
+                    default: 
+                        break;
+                }
+            }
+        }
+    }
+    public void applyItemEffectsToEnemy(Item item, Enemy enemy){
+        if(item.effects != null){
+            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
+                if(entry.getKey().name().contains("DAMAGE")){
+                    enemy.currentHealth -= entry.getValue();
+                    if(enemy.currentHealth <= 0) enemy.isDead = true;
+                    break;
+                }
+                switch(entry.getKey()){
+                    case HEALING:
+                        enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + entry.getValue());
+                        break;
+                    default: 
+                        break;
+                }
             }
         }
     }

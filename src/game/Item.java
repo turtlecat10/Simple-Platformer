@@ -32,10 +32,16 @@ public class Item {
 
     public boolean reverseDirection;
     public boolean moveWithPlayer;
+
+    public boolean isProjectile = false;
+    public double throwSpeed = 10.0;
+    public double projectileGravity = 0.5;
+
     public ArrayList<Point> activeAttackPoints = new ArrayList<>();
     public int inventoryNumber = 0;
 
-    public Item(String name, ItemType type, Color color, int x, int y, int width, int height, int mapID, Map<ItemRegistry.Effect, Double> effects, boolean reverse, boolean moveWithPlayer, ArrayList<Integer> attackX, ArrayList<Integer> attackY, ArrayList<Double> speed, ArrayList<Boolean> isSpeed){
+    public Item(String name, ItemType type, Color color, int x, int y, int width, int height, int mapID, Map<ItemRegistry.Effect, Double> effects, boolean reverse, 
+        boolean moveWithPlayer, ArrayList<Integer> attackX, ArrayList<Integer> attackY, ArrayList<Double> speed, ArrayList<Boolean> isSpeed){
         this.name = name;
         this.type = type;
         this.color = color;

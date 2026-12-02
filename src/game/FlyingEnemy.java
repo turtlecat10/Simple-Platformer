@@ -36,13 +36,15 @@ public class FlyingEnemy extends Enemy{
     @Override 
     public void aiTick(ArrayList<GameObject> objects, double playerX, double playerY){
         this.isGrounded = true;
+        double speedMultiplier = getEffectiveSpeed() / (baseSpeed != 0 ? Math.abs(baseSpeed) : 0.1);
+        if(Double.isNaN(speedMultiplier) || speedMultiplier <= 0) speedMultiplier = 1.0;
         if(hasPathfinding){
             double dx = playerX - this.x;
             double dy = playerY - this.y;
             double dist = Math.hypot(dx, dy);
             if(dist > 1){
-                double desiredVx = (dx / dist) * Math.abs(this.xSpeed * 15);
-                double desiredVy = (dy / dist) * Math.abs(this.ySpeed * 15);
+                double desiredVx = (dx / dist) * Math.abs(this.xSpeed * 15) * speedMultiplier;
+                double desiredVy = (dy / dist) * Math.abs(this.ySpeed * 15) * speedMultiplier;
 
                 boolean blocked = false;
                 for(GameObject obj : objects){
@@ -67,13 +69,16 @@ public class FlyingEnemy extends Enemy{
             return;
         }
 
+        double currentXSpd = this.xSpeed * speedMultiplier;
+        double currentYSpd = this.ySpeed * speedMultiplier;
+
         if(this.homeX != this.startX) this.homeX += (this.startX - this.homeX) * this.returnHomeSpeed;
         if(this.homeY != this.startY) this.homeY += (this.startY - this.homeY) * this.returnHomeSpeed;
 
         this.angle += 1.0;
 
-        double targetX = this.homeX + Math.sin(this.angle * this.xSpeed) * this.xRange;
-        double targetY = this.homeY + Math.cos(this.angle * this.ySpeed) * this.yRange;
+        double targetX = this.homeX + Math.sin(this.angle * currentXSpd) * this.xRange;
+        double targetY = this.homeY + Math.cos(this.angle * currentYSpd) * this.yRange;
 
         this.velX = (targetX - this.x) * 0.4;
         this.velY = (targetY - this.y) * 0.4;

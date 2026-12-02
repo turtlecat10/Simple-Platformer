@@ -543,6 +543,18 @@ public class MapEditorWindow extends JFrame{
                 gameCanvas.getMovement().resetTriggerTrackingState();
 
                 Movement movement = gameCanvas.getMovement();
+
+                if(movement.activeProjectiles != null){
+                    for(ThrownProjectile proj : movement.activeProjectiles){
+                        Item item = proj.item;
+                        if(item != null){
+                            item.resetToStart();
+                            movement.worldItems.add(item);
+                        }
+                    }
+                    movement.activeProjectiles.clear();
+                }
+
                 if(movement.inventory != null){
                     for(int i = 0; i < movement.inventory.length; i++){
                         Item invItem = movement.inventory[i];
@@ -2461,7 +2473,20 @@ public class MapEditorWindow extends JFrame{
         effectsPanel.add(effectInputRow, BorderLayout.NORTH);
         effectsPanel.add(effectScrollPane, BorderLayout.CENTER);
 
-        JPanel waypointPanel = new JPanel(new GridLayout(0, 2, 10, 10));
+
+        JCheckBox chkIsProjectile = new JCheckBox("Use as Projectile");
+        chkIsProjectile.setSelected(item.isProjectile);
+        JTextField txtThrowSpeed = new JTextField(String.valueOf(item.throwSpeed), 5);
+        JTextField txtGravity = new JTextField(String.valueOf(item.projectileGravity), 5);
+
+        JPanel projectilePanel = new JPanel(new GridLayout(2, 2, 4, 4));
+        projectilePanel.setBorder(BorderFactory.createTitledBorder("Projectile Physics"));
+        projectilePanel.add(new JLabel("Throw Speed:"));
+        projectilePanel.add(txtThrowSpeed);
+        projectilePanel.add(new JLabel("Gravity:"));
+        projectilePanel.add(txtGravity);
+
+        JPanel waypointPanel = new JPanel(new GridLayout(0, 2, 4, 3));
         waypointPanel.setBorder(BorderFactory.createTitledBorder("Weapon Attack Waypoints"));
 
         itemSegmentDropdown = new JComboBox<>();
@@ -2563,10 +2588,33 @@ public class MapEditorWindow extends JFrame{
         refreshWpDropdown.run();
         if(itemSegmentDropdown.getItemCount() > 0) itemSegmentDropdown.setSelectedIndex(0);
 
+
+        Runnable updateProjectileVisibility = () -> {
+            boolean isProj = chkIsProjectile.isSelected();
+            projectilePanel.setVisible(isProj);
+            waypointPanel.setVisible(!isProj && cmbType.getSelectedItem().equals(Item.ItemType.WEAPON));
+            itemDialog.pack();
+        };
+        chkIsProjectile.addActionListener(e -> updateProjectileVisibility.run());
+        cmbType.addActionListener(e -> updateProjectileVisibility.run());
+        updateProjectileVisibility.run();
+
+        formPanel.add(chkIsProjectile);
+
+        JPanel holdPanel = new JPanel();
+        holdPanel.setLayout(new BoxLayout(holdPanel, BoxLayout.Y_AXIS));
+        projectilePanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        waypointPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        holdPanel.add(projectilePanel);
+        holdPanel.add(Box.createVerticalStrut(4));
+        holdPanel.add(waypointPanel);
+
+
+
         JPanel centerPanel = new JPanel(new BorderLayout());
         centerPanel.add(formPanel, BorderLayout.NORTH);
         centerPanel.add(effectsPanel, BorderLayout.CENTER);
-        centerPanel.add(waypointPanel, BorderLayout.SOUTH);
+        centerPanel.add(holdPanel, BorderLayout.SOUTH);
 
         JButton btnSaveTemplate = new JButton("Save as Template");
         btnSaveTemplate.addActionListener(e -> {
@@ -2612,6 +2660,11 @@ public class MapEditorWindow extends JFrame{
                 item.reverseDirection = btnReverseDirection.isSelected();
 
                 item.effects = new java.util.LinkedHashMap<>(effectMap);
+
+                item.isProjectile = chkIsProjectile.isSelected();
+                item.throwSpeed = Double.parseDouble(txtThrowSpeed.getText().trim());
+                item.projectileGravity = Double.parseDouble(txtGravity.getText().trim());
+
 
                 int wpIdx = itemSegmentDropdown.getSelectedIndex();
                 if(wpIdx >= 0 && wpIdx < item.attackX.size() && !itemTxtWpX.getText().isEmpty()){
@@ -2779,7 +2832,6 @@ public class MapEditorWindow extends JFrame{
     }
 
 
-
     public void openInventoryWindow(){
         JDialog inventoryDialog = new JDialog(this, "Inventory", true);
         inventoryDialog.setLayout(new BorderLayout());
@@ -2926,6 +2978,30 @@ public class MapEditorWindow extends JFrame{
             slotBtn.setBackground(i < 10 ? new Color(90, 90, 90) : new Color(70, 70, 70));
             slotBtn.setFocusPainted(false);
 
+            slotBtn.addMouseListener(new MouseAdapter(){
+                @Override
+                public void mousePressed(MouseEvent e){
+                    if(SwingUtilities.isRightMouseButton(e)){
+                        Item item = movement.inventory[idx];
+                        if(item != null){
+                            int choice = JOptionPane.showConfirmDialog(inventoryDialog, "Drop '" + item.name + "' into the world?", "Drop Item", JOptionPane.YES_NO_OPTION);
+                            if(choice == JOptionPane.YES_OPTION){
+                                item.x = (int) movement.getPlayerX();
+                                item.y = (int) movement.getPlayerY();
+                                // item.startX = item.x;
+                                // item.startY = item.y;
+                                item.isInInventory = false;
+                                movement.worldItems.add(item);
+                                movement.inventory[idx] = null;
+                                movement.updateEquippedWeaponFromHotbar();
+                                inventoryDialog.dispose();
+                                openInventoryWindow();
+                            }
+                        }
+                    }
+                }
+            });
+
             Item item = movement.inventory[i];
             if(item != null){
                 slotBtn.setBackground(item.color != null ? item.color : Color.WHITE);
@@ -2965,7 +3041,7 @@ public class MapEditorWindow extends JFrame{
                         }
                         tooltipPanel.repaint();
                     }else{
-                        hoverTooltip.setVisible(false);
+                        // hoverTooltip.setVisible(false);
                     }
                 }
                 @Override 
@@ -3001,7 +3077,6 @@ public class MapEditorWindow extends JFrame{
         inventoryDialog.setVisible(true);
 
     }
-
 
 
 
@@ -3309,8 +3384,6 @@ public class MapEditorWindow extends JFrame{
         jsonStringData = jsonStringData.trim();
         if(jsonStringData.isEmpty()) return;
 
-
-
         String[] rawItems = jsonStringData.split("\\},\\s*\\{");
 
         for(String rawItem : rawItems){
@@ -3475,6 +3548,9 @@ public class MapEditorWindow extends JFrame{
                 Color color = Color.YELLOW;
                 Boolean reverse = false;
                 Boolean moveWithPlayer = false;
+                Boolean isProjectile=  false;
+                double throwSpeed = 10.0;
+                double projectileGravity = 0.5;
 
                 ArrayList<Integer> attX = new ArrayList<>();
                 ArrayList<Integer> attY = new ArrayList<>();
@@ -3496,6 +3572,9 @@ public class MapEditorWindow extends JFrame{
                         case "effects": effects = val.replace("\"", "").trim(); break;
                         case "reverseDirection": reverse = Boolean.parseBoolean(val); break;
                         case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(val); break;
+                        case "isProjectile": isProjectile = Boolean.parseBoolean(val); break;
+                        case "throwSpeed": throwSpeed = Double.parseDouble(val); break;
+                        case "projectileGravity": projectileGravity = Double.parseDouble(val); break;
                         case "colorRGB": color = new Color(Integer.parseInt(val)); break;
                         case "attackX":
                             if(!val.isEmpty() && !val.equals("[]")) for(String s : val.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) attX.add(Integer.parseInt(s.trim()));
@@ -3513,6 +3592,9 @@ public class MapEditorWindow extends JFrame{
                 }
                 Map<ItemRegistry.Effect, Double> effectsMap = parseEffects(effects);
                 Item importedItem = new Item(name, Item.ItemType.valueOf(type), color, x, y, width, height, itemMapID, effectsMap, reverse, moveWithPlayer, attX, attY, spd, isSpd);
+                importedItem.isProjectile = isProjectile;
+                importedItem.throwSpeed = throwSpeed;
+                importedItem.projectileGravity = projectileGravity;
                 if(gameCanvas.getMovement() != null && gameCanvas.getMovement().worldItems != null){
                     gameCanvas.getMovement().worldItems.add(importedItem);
                 }
@@ -3603,9 +3685,10 @@ public class MapEditorWindow extends JFrame{
                 if(item.mapID == targetMapID){
                     if(!first) sb.append(",\n");
                     first = false;
-                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"moveWithPlayer\":%b}", 
+                    String jsonStr = String.format("  {\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"x\":%d, \"y\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"reverseDirection\":\"%b\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"moveWithPlayer\":%b, \"isProjectile\":%b, \"throwSpeed\":%.2f, \"projectileGravity\":%.2f}", 
                             item.name, item.type.name(), item.color.getRGB(), item.startX, item.startY, item.width, item.height, serializeEffects(item.effects), item.reverseDirection,
-                            item.attackX.toString(), item.attackY.toString(), item.speed.toString(), item.isSpeed.toString(), item.moveWithPlayer);
+                            item.attackX.toString(), item.attackY.toString(), item.speed.toString(), item.isSpeed.toString(), item.moveWithPlayer,
+                            item.isProjectile, item.throwSpeed, item.projectileGravity);
                     sb.append(jsonStr);
                 }
             }
@@ -3706,24 +3789,6 @@ public class MapEditorWindow extends JFrame{
         processImportJsonIntoMap(jsonStringData, activeEditingMapID);
         gameCanvas.loadLevel(activeEditingMapID);
         gameCanvas.repaint();
-    }
-
-    private Map<ItemRegistry.Effect, Double> parseEffects1(String effectsStr){
-        Map<ItemRegistry.Effect, Double> map = new java.util.LinkedHashMap<>();
-        if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null")){
-            String[] pairs = effectsStr.split(",");
-            for(String p : pairs){
-                String[] kv = p.split(":");
-                if(kv.length == 2){
-                    try{
-                        ItemRegistry.Effect fx = ItemRegistry.Effect.valueOf(kv[0].trim().toUpperCase());
-                        double val = Double.parseDouble(kv[1].trim());
-                        map.put(fx, val);
-                    }catch (Exception e) {}
-                }
-            }
-        }
-        return map;
     }
 
     private String serializeEffects(Map<ItemRegistry.Effect, Double> effectsMap){
