@@ -11,6 +11,10 @@ public class Movement {
     public int selectedHotbarIndex = 0;
 
 
+    public ArrayList<Boss> bosses = new ArrayList<>();
+
+
+
     //player
     private final int playerSize;
     private int spawnX;
@@ -444,6 +448,21 @@ public class Movement {
                     }
                     if(!activeProjectiles.isEmpty()){
                         activeProjectiles.remove(i);
+                    }
+                }
+            }
+        }
+        if(bosses != null && !this.isDead){
+            for(Boss boss : bosses){
+                boss.update(playerX, playerY, activeProjectiles);
+                Rectangle playerRect = new Rectangle((int)playerX, (int) playerY - playerSize, playerSize, playerSize);
+                if(playerRect.intersects(boss.getBounds())){
+                    if(playerInvulnerabilityTimer <= 0){
+                        playerCurrentHealth -= boss.damage;
+                        playerInvulnerabilityTimer = 15;
+                        if(playerCurrentHealth <= 0){
+                            triggerDeathSequence(currentMap);
+                        }
                     }
                 }
             }
@@ -994,6 +1013,11 @@ public class Movement {
             isDead = true;
             respawnTimerFrames = 0;
             deathCount++;
+            for(Boss boss : bosses){
+                if(boss.mapID == currentMap){
+                    boss.resetToStart();
+                }
+            }
             if (objects != null) {
                 for (GameObject obj : objects) {
                     if (obj.mapID == currentMap) {

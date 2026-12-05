@@ -584,6 +584,7 @@ public class Graphics extends JPanel implements ActionListener {
         double scaleY = (double) panelHeight / virtualHeight;
         double scale = Math.min(scaleX, scaleY);
 
+
         int offsetX = (int) ((panelWidth - virtualWidth * scale)) / 2;
         int offsetY = (int) ((panelHeight - virtualHeight * scale)) / 2;
 
@@ -677,6 +678,44 @@ public class Graphics extends JPanel implements ActionListener {
         }
         if(movement != null && movement.equippedWeapon != null && movement.equippedWeapon.isAttacking){
             movement.equippedWeapon.draw(g2);
+        }
+
+        if(movement != null && movement.bosses != null){
+            for(Boss boss : movement.bosses){
+                if(boss.mapID == mapID){
+                    boss.draw(g2, cameraX, cameraY);
+                    Boss currentSelected = (MapEditorWindow.instance != null) ? MapEditorWindow.instance.getSelectedBoss() : null;
+                    if(boss == currentSelected && isEditorMode){
+                        Stroke oldStroke = g2.getStroke();
+                        g2.setColor(Color.CYAN);
+                        g2.setStroke(new java.awt.BasicStroke(4.0f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 10.f, new float[]{4f}, 0.0f));
+                        g2.drawRect(boss.x, boss.y - boss.height, boss.width, boss.height);
+                        g2.setStroke(oldStroke);
+                    }
+                }
+            }
+        }
+        Boss selectedBoss = (MapEditorWindow.instance != null) ? MapEditorWindow.instance.getSelectedBoss() : null;
+        if(selectedBoss != null && selectedBoss.mapID == mapID && isEditorMode){
+            if(selectedBoss.currentPhaseIndex>= 0 && selectedBoss.currentPhaseIndex < selectedBoss.phases.size()){
+                BossPhase activePhase = selectedBoss.phases.get(selectedBoss.currentPhaseIndex);
+                if(activePhase.movementType == BossPhase.MovementType.WAYPOINTS && !activePhase.pathX.isEmpty()){
+                    g2.setColor(new Color(255, 0, 255, 180));
+                    g2.setStroke(new java.awt.BasicStroke(2.0f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 1.0f, new float[]{4f}, 0.0f));
+
+                    int prevX = selectedBoss.x + selectedBoss.width / 2;
+                    int prevY = (selectedBoss.y - selectedBoss.height /  2);
+                    
+                    for(int i = 0; i < activePhase.pathX.size(); i++){
+                        int wx = activePhase.pathX.get(i) + selectedBoss.width / 2;
+                        int wy = (activePhase.pathY.get(i) - selectedBoss.height / 2);
+                        g2.drawLine(prevX, prevY, wx, wy);
+                        g2.drawRect(activePhase.pathX.get(i), activePhase.pathY.get(i) - selectedBoss.height, selectedBoss.width, selectedBoss.height);
+                        prevX = wx;
+                        prevY = wy;
+                    }
+                }
+            }
         }
 
         if(movement != null && movement.activeProjectiles != null){
