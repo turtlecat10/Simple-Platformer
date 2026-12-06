@@ -11,5 +11,9 @@
  {"kind":"enemy", "name":"template", "width":36, "height":36, "velX":8.5000, "hasPathfinding":false, "type":"PATROL"},
  {"kind":"item", "name":"SWORD13412", "type":"WEAPON", "colorRGB":-14336, "width":32, "height":32, "effects":"Damage: 10", "attackX":[40, 70, 100, 130], "attackY":[0, 0, 0, 0], "speed":[2.0, 2.0, 2.0, 2.0], "isSpeed":[true, true, true, true], "reverseDirection":true},
  {"kind":"item", "name":"SWORD12345678", "type":"WEAPON", "colorRGB":-14336, "width":32, "height":32, "effects":"DAMAGE:10, VALUE:1234", "attackX":[40, 70, 100, 130, 160], "attackY":[0, 0, 0, 0, 0], "speed":[2.0, 2.0, 2.0, 2.0, 2.0], "isSpeed":[true, true, true, true, true], "reverseDirection":true},
- {"kind":"enemy", "name":"asdfgasfsdfasdf", "width":36, "height":36, "velX":3.0000, "jumpHeight":-15.5000, "intervalMax":180, "intervalMin":60, "hasPathfinding":false, "type":"JUMPING"}
+ {"kind":"enemy", "name":"asdfgasfsdfasdf", "width":36, "height":36, "velX":3.0000, "jumpHeight":-15.5000, "intervalMax":180, "intervalMin":60, "hasPathfinding":false, "type":"JUMPING"},
+ {"kind":"item", "name":"Lightning booster", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
+ {"kind":"item", "name":"Lightning booster", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
+ {"kind":"item", "name":"Lightning booster2", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
+ {"kind":"item", "name":"Lightning booster3", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false, "isProjectile":false, "throwSpeed":10.00, "projectileGravity":0.50}
 ]

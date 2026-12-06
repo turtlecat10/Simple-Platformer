@@ -683,7 +683,7 @@ public class Graphics extends JPanel implements ActionListener {
         if(movement != null && movement.bosses != null){
             for(Boss boss : movement.bosses){
                 if(boss.mapID == mapID){
-                    boss.draw(g2, cameraX, cameraY);
+                    boss.draw(g2);
                     Boss currentSelected = (MapEditorWindow.instance != null) ? MapEditorWindow.instance.getSelectedBoss() : null;
                     if(boss == currentSelected && isEditorMode){
                         Stroke oldStroke = g2.getStroke();
@@ -700,6 +700,59 @@ public class Graphics extends JPanel implements ActionListener {
             if(selectedBoss.currentPhaseIndex>= 0 && selectedBoss.currentPhaseIndex < selectedBoss.phases.size()){
                 BossPhase activePhase = selectedBoss.phases.get(selectedBoss.currentPhaseIndex);
                 if(activePhase.movementType == BossPhase.MovementType.WAYPOINTS && !activePhase.pathX.isEmpty()){
+                    ArrayList<Point> points = new ArrayList<>();
+                    points.add(new Point(selectedBoss.x, selectedBoss.y));
+                    for(int i = 0; i < activePhase.pathX.size(); i++){
+                        points.add(new Point(activePhase.pathX.get(i), activePhase.pathY.get(i)));
+                    }
+                    points.add(new Point(selectedBoss.x, selectedBoss.y));
+
+                    g2.setStroke(new java.awt.BasicStroke(2.5f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 10.f, new float[]{6f}, 0f));
+
+                    for(int i = 0; i < points.size() - 1; i ++){
+                        Point p1 = points.get(i);
+                        Point p2 = points.get(i + 1);
+
+                        int p1CenterX = p1.x + selectedBoss.width / 2;
+                        int p1CenterY = p1.y - selectedBoss.height / 2;
+                        int p2CenterX = p2.x + selectedBoss.width / 2;
+                        int p2CenterY = p2.y - selectedBoss.height / 2;
+
+                        if(i == points.size() - 2){
+                            g2.setColor(new Color(255, 0, 255, 180));
+                        }else{
+                            g2.setColor(Color.MAGENTA);
+                        }
+                        g2.drawLine(p1CenterX, p1CenterY, p2CenterX, p2CenterY);
+
+                        double val = (i < activePhase.pathSpeed.size()) ? activePhase.pathSpeed.get(i) : 2.0;
+                        boolean isSpd = (i < activePhase.pathSpeedIsSpeed.size()) ? activePhase.pathSpeedIsSpeed.get(i) : true;
+                        String labelText = val + (isSpd ? " px/f" : " frames");
+
+                        int midX = (p1CenterX + p2CenterX) / 2;
+                        int midY = (p1CenterY + p2CenterY) / 2 - 10;
+
+                        g2.setFont(new Font("Arial", Font.BOLD, 11));
+                        FontMetrics fm = g2.getFontMetrics();
+                        int textWidth = fm.stringWidth(labelText);
+
+                        g2.setColor(new Color(0, 0, 0, 180));
+                        g2.fillRect(midX - textWidth / 2 - 3, midY - fm.getHeight() + 2, textWidth + 6, fm.getHeight());
+                        g2.setColor(Color.CYAN);
+                        g2.drawString(labelText, midX - textWidth / 2, midY);
+
+                        if(i < activePhase.pathX.size()){
+                            int renderTopY = p2.y - selectedBoss.height;
+                            g2.setColor(new Color(200, 0, 200, 120));
+                            g2.fillRect(p2.x, renderTopY, selectedBoss.width, selectedBoss.height);
+                            g2.setColor(Color.YELLOW);
+                            g2.drawRect(p2.x, renderTopY, selectedBoss.width, selectedBoss.height);
+                        }
+                    }
+
+
+
+
                     g2.setColor(new Color(255, 0, 255, 180));
                     g2.setStroke(new java.awt.BasicStroke(2.0f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 1.0f, new float[]{4f}, 0.0f));
 
@@ -720,7 +773,7 @@ public class Graphics extends JPanel implements ActionListener {
 
         if(movement != null && movement.activeProjectiles != null){
             for(ThrownProjectile proj : movement.activeProjectiles){
-                proj.draw(g2, cameraX, cameraY);
+                proj.draw(g2);
             }
         }
 

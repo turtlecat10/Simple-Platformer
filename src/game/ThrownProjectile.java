@@ -33,9 +33,9 @@ public class ThrownProjectile {
         vy += gravity;
         timer++;
     }
-    public void draw(Graphics2D g2, int cameraX, int cameraY){
-        int drawX = (int) x - cameraX;
-        int drawY = (int) y - height - cameraY;
+    public void draw(Graphics2D g2){
+        int drawX = (int) x;
+        int drawY = (int) y - height;
         g2.setColor(item.color != null ? item.color : Color.YELLOW);
         g2.fillRect(drawX, drawY, width, height);
         g2.setColor(Color.BLACK);

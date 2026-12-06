@@ -8,7 +8,7 @@ import java.awt.Point;
 import java.util.Map;
 
 public class Item {
-    public enum ItemType{ WEAPON, CONSUMABLE, MISC, NONE}
+    public enum ItemType{ WEAPON, CONSUMABLE, MISC, ENCHANTMENT, NONE}
 
     public String name;
     public ItemType type;
@@ -20,6 +20,7 @@ public class Item {
     public boolean isEquipped = false;
     public int mapID;
     public Map<ItemRegistry.Effect, Double> effects;
+    public ArrayList<Item> appliedEnchantments = new ArrayList<>();
     public ArrayList<Integer> attackX, attackY;
     public ArrayList<Double> speed;
     public ArrayList<Boolean> isSpeed;
@@ -60,12 +61,28 @@ public class Item {
         this.speed = speed;
         this.isSpeed = isSpeed;
     }
+
+    public Map<ItemRegistry.Effect, Double> getTotalEffects(){
+        Map<ItemRegistry.Effect, Double> total = new java.util.LinkedHashMap<>(effects);
+        if(appliedEnchantments != null){
+            for(Item ench : appliedEnchantments){
+                if(ench.effects != null){
+                    for(Map.Entry<ItemRegistry.Effect, Double> entry : ench.effects.entrySet()){
+                        total.put(entry.getKey(), total.getOrDefault(entry.getKey(), 0.0) + entry.getValue());
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
     public Rectangle getBounds(){
         if(isAttacking){
             return new Rectangle((int)currentAttackX, (int) currentAttackY - height, width, height);
         }
         return new Rectangle(x, y - height, width, height);
     }
+
     public void draw(Graphics2D g2){
         if (isInInventory && !isAttacking) return;
 

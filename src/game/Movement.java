@@ -415,7 +415,7 @@ public class Movement {
                         if(enemy.mapID == currentMap && !enemy.isDead){
                             Rectangle enemyRect = new Rectangle(enemy.x, enemy.y - enemy.height, enemy.width, enemy.height);
                             if(projRect.intersects(enemyRect)){
-                                applyItemEffectsToEnemy(proj.item, enemy);
+                                applyItemEffectsToEnemy(enemy, proj.item, 0, playerX, playerY);
                                 collided = true;
                                 break;
                             }
@@ -424,7 +424,7 @@ public class Movement {
                 }
 
                 if(hitSolid || proj.y > worldHeight){
-                    if(proj.item.type != Item.ItemType.WEAPON){
+                    if(proj.item.type != Item.ItemType.WEAPON && !proj.item.name.endsWith("_Projectile")){
                         Item landedItem = proj.item;
                         landedItem.x = (int) proj.x;
                         landedItem.y = (int) proj.y;
@@ -1076,6 +1076,9 @@ public class Movement {
                 }
             }
             activeProjectiles.clear();
+            for(Boss boss : bosses){
+                boss.resetOnDeath();
+            }
         }
     }
 
@@ -1228,7 +1231,9 @@ public class Movement {
     public void triggerAttackOrThrow(){
         Item selectedItem = inventory[selectedHotbarIndex];
         if(selectedItem!= null && selectedItem.isProjectile){
-            activeProjectiles.add(new ThrownProjectile(selectedItem, playerX, playerY, facingRight));
+            double spawnX = playerX + (playerSize / 2.0);
+            double spawnY = playerY - (playerSize / 2.0);
+            activeProjectiles.add(new ThrownProjectile(selectedItem, spawnX, spawnY, facingRight));
 
             if(selectedItem.type != Item.ItemType.WEAPON){
                 inventory[selectedHotbarIndex] = null;
@@ -1240,8 +1245,8 @@ public class Movement {
     }
 
     public void applyItemEffectsToPlayer(Item item, int currentMap){
-        if(item.effects != null){
-            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
+        if(item.getTotalEffects() != null){
+            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.getTotalEffects().entrySet()){
                 if(entry.getKey().name().contains("DAMAGE")){
                     playerCurrentHealth = Math.max(0, playerCurrentHealth - entry.getValue());
                     if(playerCurrentHealth <= 0) triggerDeathSequence(currentMap);
@@ -1256,24 +1261,107 @@ public class Movement {
             }
         }
     }
-    public void applyItemEffectsToEnemy(Item item, Enemy enemy){
-        if(item.effects != null){
-            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
+    // public void applyItemEffectsToEnemy(Item item, Enemy enemy){
+    //     if(item.getTotalEffects() != null){
+    //         for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.getTotalEffects().entrySet()){
+    //             if(entry.getKey().name().contains("DAMAGE")){
+    //                 enemy.currentHealth -= entry.getValue();
+    //                 if(enemy.currentHealth <= 0) enemy.isDead = true;
+    //                 break;
+    //             }
+    //             switch(entry.getKey()){
+    //                 case HEALING:
+    //                     enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + entry.getValue());
+    //                     break;
+    //                 default: 
+    //                     break;
+    //             }
+    //         }
+    //     }
+    // }
+
+    public void applyItemEffectsToEnemy(Enemy target, Item weapon, double baseDamage, double playerX, double playerY){
+        if(target == null || target.currentHealth <= 0) return;
+
+        double weaponDamage = 0;
+        double fireDamage = 0;
+        double lightningDamage = 0;
+        int lightningBounces = 0;
+        double bounceDistance = 150;
+
+        if(weapon != null && weapon.getTotalEffects() != null){
+            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : weapon.getTotalEffects().entrySet()){
                 if(entry.getKey().name().contains("DAMAGE")){
-                    enemy.currentHealth -= entry.getValue();
-                    if(enemy.currentHealth <= 0) enemy.isDead = true;
-                    break;
+                    weaponDamage += entry.getValue();
                 }
                 switch(entry.getKey()){
-                    case HEALING:
-                        enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + entry.getValue());
+                    case COLD_DAMAGE:
+                        target.applyColdDamage();
                         break;
-                    default: 
+                    case FIRE_DAMAGE:
+                        fireDamage += entry.getValue();
+                        target.applyBurn(fireDamage * 0.03, 600);
+                        break;
+                    case LIGHTNING_DAMAGE:
+                        lightningDamage += entry.getValue();
+                        break;
+                    case LIGHTNING_BOUNCE:
+                        lightningBounces = entry.getValue().intValue();
+                        break;
+                    case LIGHTNING_BOUNCE_DISTANCE:
+                        bounceDistance = entry.getValue();
+                        break;
+                    default:
                         break;
                 }
             }
         }
+
+        boolean isCrit = Math.random() < 0.15;
+        double damageMultiplier = isCrit ? 1.5 : 1.0;
+        double finalDamage = (baseDamage + weaponDamage) * damageMultiplier;
+
+        target.takeDamage(finalDamage);
+
+        if(lightningDamage > 0 && lightningBounces > 0){
+            Enemy currentSource = target;
+            java.util.Set<Enemy> bouncedEnemies = new java.util.HashSet<>();
+            bouncedEnemies.add(currentSource);
+            ArrayList<Point> lightningChainPoints = new ArrayList<>();
+            lightningChainPoints.add(new Point(currentSource.x + currentSource.width / 2, currentSource.y - currentSource.height));
+            for(int b = 0; b < lightningBounces; b++){
+                Enemy nextTarget = null;
+                double minDst = bounceDistance + 1;
+                for(Enemy candidate : enemies){
+                    if(candidate.mapID == target.mapID && !candidate.isDead && !bouncedEnemies.contains(candidate)){
+                        double dist = Math.hypot((candidate.x + candidate.width / 2), (candidate.y - candidate.height / 2));
+                        if(dist <= bounceDistance && dist < minDst){
+                            minDst = dist;
+                            nextTarget = candidate;
+                        }
+                    }
+                }
+                if(nextTarget != null){
+                    bouncedEnemies.add(nextTarget);
+                    nextTarget.takeDamage(lightningDamage);
+                    lightningChainPoints.add(new Point(nextTarget.x + nextTarget.width / 2, nextTarget.y - nextTarget.height / 2));
+                    if(nextTarget.currentHealth <= 0){
+                        nextTarget.isDead = true;
+                    }
+                    currentSource = nextTarget;
+                }else{
+                    break;
+                }
+            }
+            if(MapEditorWindow.instance != null && MapEditorWindow.instance.gameCanvas != null && lightningChainPoints.size() > 1){
+                MapEditorWindow.instance.gameCanvas.activeLightningEffects,add(new LightningEffect(lightningChainPoints));
+            }
+        }
+        if(target.currentHealth <= 0){
+            target.isDead = true;
+        }
     }
+
 
     public void selectHotbarSlot(int index){
         if(index >= 0 && index < 10){

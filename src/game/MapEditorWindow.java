@@ -11,6 +11,11 @@ public class MapEditorWindow extends JFrame{
     //saving
 
 
+    private Boss draggedBoss = null;
+    private boolean isDraggingBossWaypoint = false;
+    private int activeDraggedBossWaypointIndex = -1;
+
+
 
     private Boss selectedBoss = null;
     private Boss propertyEditingBoss = null;
@@ -403,29 +408,26 @@ public class MapEditorWindow extends JFrame{
                 gameCanvas.getGameObjects().remove(selectedObject);
                 selectedObject = null;
                 propertyEditingObject = null;
-                lblSelectedInfo.setText("Selection: Delete");
-                btnDelete.setEnabled(false);
-                btnEditProperties.setEnabled(false);
-                gameCanvas.repaint();
             }
             if(selectedEnemy != null && gameCanvas.getMovement().getEnemies() != null){
                 gameCanvas.getMovement().getEnemies().remove(selectedEnemy);
                 selectedEnemy = null;
                 propertyEditingEnemy = null;
-                lblSelectedInfo.setText("Selection: Delete");
-                btnDelete.setEnabled(false);
-                btnEditProperties.setEnabled(false);
-                gameCanvas.repaint();
             }
             if(selectedItem != null && gameCanvas.getMovement().worldItems != null){
                 gameCanvas.getMovement().worldItems.remove(selectedItem);
                 selectedItem = null;
                 propertyEditingItem = null;
-                lblSelectedInfo.setText("Selection: Delete");
-                btnDelete.setEnabled(false);
-                btnEditProperties.setEnabled(false);
-                gameCanvas.repaint();
             }
+            if(selectedBoss != null && gameCanvas.getMovement().bosses != null){
+                gameCanvas.getMovement().bosses.remove(selectedBoss);
+                selectedBoss = null;
+                propertyEditingBoss = null;
+            }
+            lblSelectedInfo.setText("Selection: Delete");
+            btnDelete.setEnabled(false);
+            btnEditProperties.setEnabled(false);
+            gameCanvas.repaint();
         });
         controlPanel.add(btnDelete);
         controlPanel.add(Box.createVerticalStrut(5));
@@ -634,6 +636,12 @@ public class MapEditorWindow extends JFrame{
                 for(Enemy obj : allEnemies){
                     obj.resetToStart();
                     obj.currentHealth = obj.maxHealth;
+                }
+            }
+            ArrayList<Boss> allBosses = gameCanvas.getMovement().bosses;
+            if(allBosses != null){
+                for(Boss boss : allBosses){
+                    boss.resetToStart();
                 }
             }
             btnPlay.setEnabled(true);
@@ -855,7 +863,7 @@ public class MapEditorWindow extends JFrame{
                     }
                 }
 
-                Object activeSelTarget = propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : selectedItem));
+                Object activeSelTarget = propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : (selectedItem != null ? selectedItem : selectedBoss)));
                 if(activeSelTarget != null && (SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isRightMouseButton(e))){
                     int tX = 0, tY = 0, tW = 0, tH = 0;
                     if(activeSelTarget instanceof GameObject){
@@ -872,6 +880,11 @@ public class MapEditorWindow extends JFrame{
                         Item it = (Item) activeSelTarget;
                         if(activeEditingMapID == it.mapID){
                             tX = it.x; tY = it.y - it.height; tW = it.width; tH = it.height;
+                        }
+                    }else if(activeSelTarget instanceof Boss){
+                        Boss bs = (Boss) activeSelTarget;
+                        if(activeEditingMapID == bs.mapID){
+                            tX = bs.x; tY = bs.y - bs.height; tW = bs.width; tH = bs.height;
                         }
                     }
 
@@ -1166,6 +1179,93 @@ public class MapEditorWindow extends JFrame{
                     }
                 }
 
+                if(selectedBoss != null && (SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isRightMouseButton(e))){
+                    if(selectedBoss.mapID == activeEditingMapID && selectedBoss.currentPhaseIndex >= 0 && selectedBoss.currentPhaseIndex < selectedBoss.phases.size()){
+                        BossPhase ap = selectedBoss.phases.get(selectedBoss.currentPhaseIndex);
+                        if(ap.movementType == BossPhase.MovementType.WAYPOINTS){
+                            ArrayList<Point> points = new ArrayList<>();
+                            points.add(new Point(selectedBoss.x, selectedBoss.y));
+                            for(int i = 0; i < ap.pathX.size(); i++){
+                                points.add(new Point(ap.pathX.get(i), ap.pathY.get(i)));
+                            }
+                            points.add(new Point(selectedBoss.x, selectedBoss.y));
+
+                            for(int i = 0; i < points.size() - 1; i++){
+                                Point p1 = points.get(i);
+                                Point p2 = points.get(i + 1);
+
+                                int p1CenterX = p1.x + selectedBoss.width / 2;
+                                int p1CenterY = p1.y - selectedBoss.height / 2;
+                                int p2CenterX = p2.x + selectedBoss.width / 2;
+                                int p2CenterY = p2.y - selectedBoss.height / 2;
+
+                                int midX = (p1CenterX + p2CenterX) / 2;
+                                int midY = (p1CenterY + p2CenterY) / 2 - 10;
+
+                                double val = (i < ap.pathSpeed.size()) ? ap.pathSpeed.get(i) : 2.0;
+                                boolean isSpd = (i < ap.pathSpeedIsSpeed.size()) ? ap.pathSpeedIsSpeed.get(i) : true;
+                                String labelText = val + (isSpd ? " px/f" : " frames");
+
+                                int boxWidth = labelText.length() * 7 + 10;
+                                int boxHeight = 16;
+                                Rectangle labelRect = new Rectangle(midX - boxWidth / 2, midY - boxHeight + 2, boxWidth, boxHeight);
+
+                                if(labelRect.contains(gamePoint)){
+                                    long now = System.currentTimeMillis();
+                                    if(now - lastSegmentClickTime <= 500 && lastClickedSegmentIdx == i){
+                                        while(ap.pathSpeed.size() <= i) ap.pathSpeed.add(2.0);
+                                        while(ap.pathSpeedIsSpeed.size() <= i) ap.pathSpeedIsSpeed.add(true);
+
+                                        int splitX = midX;
+                                        if(gamePoint.x > splitX){
+                                            boolean currentMode = ap.pathSpeedIsSpeed.get(i);
+                                            ap.pathSpeedIsSpeed.set(i, !currentMode);
+                                        }else{
+                                            String response = JOptionPane.showInputDialog(MapEditorWindow.this, "Enter new Speed / Time value:", val);
+                                            if(response != null && !response.trim().isEmpty()){
+                                                try{
+                                                    double newVal = Double.parseDouble(response.trim());
+                                                    ap.pathSpeed.set(i, newVal);
+                                                }catch(NumberFormatException ex){
+                                                    JOptionPane.showMessageDialog(MapEditorWindow.this, "Invalid number format");
+                                                }
+                                            }
+                                        }
+                                        gameCanvas.repaint();
+                                        lastSegmentClickTime = 0;
+                                        return;
+                                    }
+                                    lastSegmentClickTime = now;
+                                    lastClickedSegmentIdx = i;
+                                    return;
+                                }
+                            }
+
+                            for(int i = 0; i < ap.pathX.size(); i++){
+                                Rectangle wpRect = new Rectangle(ap.pathX.get(i), ap.pathY.get(i) - selectedBoss.height, selectedBoss.width, selectedBoss.height);
+                                if(wpRect.contains(gamePoint)){
+                                    saveStateForUndo();
+                                    isDraggingBossWaypoint = true;
+                                    activeDraggedBossWaypointIndex = i;
+                                    dragOffsetX = gamePoint.x - ap.pathX.get(i);
+                                    dragOffsetY = gamePoint.y - (ap.pathY.get(i) - selectedBoss.height);
+                                    gameCanvas.repaint();
+                                    return;
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle bsRect = new Rectangle(selectedBoss.x, selectedBoss.y - selectedBoss.height, selectedBoss.width, selectedBoss.height);
+                    if(bsRect.contains(gamePoint)){
+                        saveStateForUndo();
+                        draggedBoss = selectedBoss;
+                        dragOffsetX = gamePoint.x - selectedBoss.x;
+                        dragOffsetY = gamePoint.y - (selectedBoss.y - selectedBoss.height);
+                        gameCanvas.repaint();
+                        return;
+                    }
+                }
                 
 
 
@@ -1428,6 +1528,9 @@ public class MapEditorWindow extends JFrame{
                 isDraggingTriggeredStart = false;
                 isDraggingItemWaypoint = false;
                 activeDraggedItemWaypointIndex = -1;
+                draggedBoss = null;
+                isDraggingBossWaypoint = false;
+                activeDraggedBossWaypointIndex = -1;
                 currentResizeMode = ResizeMode.NONE;
                 if(isDraggingWaypoint && propertyEditingObject != null){
                     isDraggingWaypoint = false;
@@ -1447,18 +1550,43 @@ public class MapEditorWindow extends JFrame{
 
                 // saveStateForUndo();
 
-                Object target = propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : selectedItem));
+                Object target = propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : (selectedItem != null ? selectedItem : selectedBoss)));
                 if(target != null && currentResizeMode != ResizeMode.NONE){
                     int newX = freePlace ? gamePoint.x : Math.round(gamePoint.x / (float) snapSize) * snapSize;
                     int newY = freePlace ? gamePoint.y : Math.round(gamePoint.y / (float) snapSize) * snapSize;
 
                     boolean resizeX = currentResizeMode != ResizeMode.TOP && currentResizeMode != ResizeMode.BOTTOM;
                     boolean resizeY = currentResizeMode != ResizeMode.LEFT && currentResizeMode != ResizeMode.RIGHT;
+                    int currentX = 0;
+                    int currentY = 0;
+                    int currentW = 0;
+                    int currentH = 0;
 
-                    int currentX = (target instanceof GameObject) ? ((GameObject) target).x : ((target instanceof Enemy) ? ((Enemy) target).x : ((Item) target).x);
-                    int currentY = (target instanceof GameObject) ? ((GameObject) target).y : ((target instanceof Enemy) ? ((Enemy) target).y : ((Item) target).y);
-                    int currentW = (target instanceof GameObject) ? ((GameObject) target).width : ((target instanceof Enemy) ? ((Enemy) target).width : ((Item) target).width);
-                    int currentH = (target instanceof GameObject) ? ((GameObject) target).height : ((target instanceof Enemy) ? ((Enemy) target).height : ((Item) target).height);
+                    if(target instanceof GameObject){
+                        GameObject obj = (GameObject) target;
+                        currentX = obj.x;
+                        currentY = obj.y;
+                        currentW = obj.width;
+                        currentH = obj.height;
+                    }else if(target instanceof Enemy){
+                        Enemy obj = (Enemy) target;
+                        currentX = obj.x;
+                        currentY = obj.y;
+                        currentW = obj.width;
+                        currentH = obj.height;
+                    }else if(target instanceof Item){
+                        Item obj = (Item) target;
+                        currentX = obj.x;
+                        currentY = obj.y;
+                        currentW = obj.width;
+                        currentH = obj.height;
+                    }else if(target instanceof Boss){
+                        Boss obj = (Boss) target;
+                        currentX = obj.x;
+                        currentY = obj.y;
+                        currentW = obj.width;
+                        currentH = obj.height;
+                    }
                     
                     int newXPos = currentX;
                     int newWidth = currentW;
@@ -1526,6 +1654,14 @@ public class MapEditorWindow extends JFrame{
                         it.startY = newBottomY;
                         it.width = newWidth;
                         it.height = newHeight;
+                    }else if(target instanceof Boss){
+                        Boss bs = (Boss) target;
+                        bs.x = newXPos;
+                        bs.y = newBottomY;
+                        bs.startX = newXPos;
+                        bs.startY = newBottomY;
+                        bs.width = newWidth;
+                        bs.height = newHeight;
                     }
                     lblWidth.setText("Width Status: " + newWidth);
                     lblHeight.setText("Height Status: " + newHeight);
@@ -1651,8 +1787,7 @@ public class MapEditorWindow extends JFrame{
                     }
                     gameCanvas.repaint();
                     return;
-                }
-                else if(isDraggingItemWaypoint && activeDraggedItemWaypointIndex >= 0 && selectedItem != null){
+                }else if(isDraggingItemWaypoint && activeDraggedItemWaypointIndex >= 0 && selectedItem != null){
                     Item it = selectedItem;
                     int rawX = gamePoint.x - dragOffsetX;
                     int rawTopLeftY = gamePoint.y - dragOffsetY;
@@ -1682,7 +1817,31 @@ public class MapEditorWindow extends JFrame{
                     }
                     gameCanvas.repaint();
                     return;
-                }
+                }else if(draggedBoss != null){
+                    int rawX = gamePoint.x - dragOffsetX;
+                    int rawTopLeftY = gamePoint.y - dragOffsetY;
+                    int newX = freePlace ? rawX : Math.round(rawX / (float) snapSize) * snapSize;
+                    int newTopLeftY = freePlace ? rawTopLeftY : Math.round(rawTopLeftY / (float) snapSize) * snapSize;
+                    int newY = newTopLeftY + draggedBoss.height;
+
+                    draggedBoss.x = newX;
+                    draggedBoss.y = newY;
+                    draggedBoss.startX = newX;
+                    draggedBoss.startY = newY;
+                    gameCanvas.repaint();
+                }else if(isDraggingBossWaypoint && activeDraggedBossWaypointIndex >= 0 && selectedBoss != null){
+                    BossPhase ap = selectedBoss.phases.get(selectedBoss.currentPhaseIndex);
+                    int rawX = gamePoint.x - dragOffsetX;
+                    int rawTopLeftY = gamePoint.y - dragOffsetY;
+                    int newX = freePlace ? rawX : Math.round(rawX / (float) snapSize) * snapSize;
+                    int newTopLeftY = freePlace ? rawTopLeftY : Math.round(rawTopLeftY / (float) snapSize) * snapSize;
+                    int newY = newTopLeftY + selectedBoss.height;
+
+                    ap.pathX.set(activeDraggedBossWaypointIndex, newX);
+                    ap.pathY.set(activeDraggedBossWaypointIndex, newY);
+                    gameCanvas.repaint();
+                    return;
+                } 
             }
 
             @Override 
@@ -1691,7 +1850,7 @@ public class MapEditorWindow extends JFrame{
                 int snapSize = gameCanvas.getTileSize();
 
                 currentHoverResizeMode = ResizeMode.NONE;
-                Object target = propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : selectedItem));
+                Object target= propertyEditingObject != null ? propertyEditingObject : (selectedObject != null ? selectedObject : (selectedEnemy != null ? selectedEnemy : (selectedItem != null ? selectedItem : selectedBoss)));
                 if(target != null){
                     int tX = 0, tY = 0, tW = 0, tH = 0;
                     if(target instanceof GameObject){
@@ -1703,6 +1862,9 @@ public class MapEditorWindow extends JFrame{
                     }else if(target instanceof Item){
                         Item it = (Item) target;
                         tX = it.x; tY = it.y - it.height; tW = it.width; tH = it.height;
+                    }else if(target instanceof Boss){
+                        Boss bs = (Boss) target;
+                        tX = bs.x; tY = bs.y - bs.height; tW = bs.width; tH = bs.height;
                     }
 
                     int handleThresh = 6;
@@ -1899,10 +2061,13 @@ public class MapEditorWindow extends JFrame{
                         String jsonBlock = "{" + p.replace("{", "").replace("}", "") + "}";
                         if(jsonBlock.contains("\"kind\":\"item\"") && jsonBlock.contains("\"name\":\"" + templateName + "\"") && jsonBlock.contains("\"type\":\"" + type.name() + "\"")){
                             int width = 32, height = 32;
-                            String effects = "";
+                            String effectsStr = "";
                             Color color = Color.YELLOW;
                             boolean reverse = false;
                             boolean moveWithPlayer = false;
+                            boolean isProjectile = false;
+                            double throwSpeed  = 10.0;
+                            double projectileGravity = 0.5;
                             ArrayList<Integer> relX = new ArrayList<>();
                             ArrayList<Integer> relY = new ArrayList<>();
                             ArrayList<Double> spd = new ArrayList<>();
@@ -1917,10 +2082,13 @@ public class MapEditorWindow extends JFrame{
                                 switch(k){
                                     case "width": width = Integer.parseInt(v); break;
                                     case "height": height = Integer.parseInt(v); break;
-                                    case "effects": effects = v.replace("\"", "").trim(); break;
+                                    case "effects": effectsStr = v.replace("\"", "").trim(); break;
                                     case "colorRGB": color = new Color(Integer.parseInt(v)); break;
                                     case "reverseDirection": reverse = Boolean.parseBoolean(v); break;
                                     case "moveWithPlayer": moveWithPlayer = Boolean.parseBoolean(v); break;
+                                    case "isProjectile": isProjectile = Boolean.parseBoolean(v); break;
+                                    case "throwSpeed": throwSpeed = Double.parseDouble(v); break;
+                                    case "projectileGravity": projectileGravity = Double.parseDouble(v); break;
                                     case "attackX":
                                         if(!v.isEmpty() && !v.equals("[]")) for(String s : v.replace("[","").replace("]","").split(",")) if(!s.trim().isEmpty()) relX.add(Integer.parseInt(s.trim()));
                                         break;
@@ -1941,8 +2109,11 @@ public class MapEditorWindow extends JFrame{
                                 absAttackX.add(x + relX.get(i));
                                 absAttackY.add(y + relY.get(i));
                             }
-                            java.util.Map<ItemRegistry.Effect, Double> effectMap = parseEffects(effects);
+                            java.util.Map<ItemRegistry.Effect, Double> effectMap = parseEffects(effectsStr);
                             Item created = new Item(templateName, type, color, x, y, width, height, mapID, effectMap, reverse, moveWithPlayer, absAttackX, absAttackY, spd, isSpd);
+                            created.isProjectile = isProjectile;
+                            created.throwSpeed = throwSpeed;
+                            created.projectileGravity = projectileGravity;
                             return created;
                         }
                     }
@@ -2858,14 +3029,14 @@ public class MapEditorWindow extends JFrame{
 
         ArrayList<Integer> relX = new ArrayList<>();
         ArrayList<Integer> relY = new ArrayList<>();
-        for(int i = 0; i < item.attackX.size(); i++){
-            relX.add(item.attackX.get(i) - item.x);
-            relY.add(item.attackY.get(i) - item.y);
+        if(item.attackX != null && item.attackY != null){
+            for(int i = 0; i < item.attackX.size(); i++){
+                relX.add(item.attackX.get(i) - item.x);
+                relY.add(item.attackY.get(i) - item.y);
+            }
         }
 
-        String jsonStr = String.format("{\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"reverseDirection\":%b, \"moveWithPlayer\":%b}",
-            item.name, item.type.name(), item.color.getRGB(), item.width, item.height, serializeEffects(item.effects),
-            relX.toString(), relY.toString(), item.speed.toString(), item.isSpeed.toString(), item.reverseDirection, item.moveWithPlayer);
+        String jsonStr = String.format("{\"kind\":\"item\", \"name\":\"%s\", \"type\":\"%s\", \"colorRGB\":%d, \"width\":%d, \"height\":%d, \"effects\":\"%s\", \"attackX\":%s, \"attackY\":%s, \"speed\":%s, \"isSpeed\":%s, \"reverseDirection\":%b, \"moveWithPlayer\":%b, \"isProjectile\":%b, \"throwSpeed\":%.2f, \"projectileGravity\":%.2f}", item.name, item.type.name(), item.color.getRGB(), item.width, item.height, serializeEffects(item.effects), relX.toString(), relY.toString(), item.speed != null ? item.speed.toString() : "[]", item.isSpeed != null ? item.isSpeed.toString() : "[]", item.reverseDirection, item.moveWithPlayer, item.isProjectile, item.throwSpeed, item.projectileGravity);
         
         existingTemplates.add(jsonStr);
 
@@ -2971,10 +3142,18 @@ public class MapEditorWindow extends JFrame{
                 g2.drawString("Type: " + item.type.name(), 15, y);
                 y += 22;
 
-                if(item.effects != null && !item.effects.isEmpty()){
+                if(item.getTotalEffects() != null && !item.getTotalEffects().isEmpty()){
                     g2.setColor(new Color(255, 210, 110));
-                    for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.effects.entrySet()){
-                        String label = entry.getKey().name().replace("_", " ") + ": " + entry.getValue();
+                    Map<ItemRegistry.Effect, Double> total = item.getTotalEffects();
+                    for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : total.entrySet()){
+                        ItemRegistry.Effect fx = entry.getKey();
+                        double totalVal = entry.getValue();
+                        double origVal = (item.effects != null) ? item.effects.getOrDefault(fx, 0.0) : 0.0;
+
+                        String label = fx.name().replace("_", " ") + ": " + totalVal;
+                        if(item.appliedEnchantments != null && !item.appliedEnchantments.isEmpty()){
+                            label += " (" + origVal + ")";
+                        }
                         g2.drawString(label, 15, y);
                         y += 20;
                     }
@@ -3054,13 +3233,17 @@ public class MapEditorWindow extends JFrame{
                 }
             }else{
                 int srcIdx = heldSlotIndex[0];
-                if(srcIdx != slotIdx){
+                Item srcItem = movement.inventory[srcIdx];
+                Item targetItem = movement.inventory[slotIdx];
+                if(srcItem != null && srcItem.type == Item.ItemType.ENCHANTMENT && targetItem.type != Item.ItemType.ENCHANTMENT){
+                    targetItem.appliedEnchantments.add(srcItem);
+                    movement.inventory[srcIdx] = null;
+                }else if(srcIdx != slotIdx){
                     Item temp = movement.inventory[srcIdx];
                     movement.inventory[srcIdx] = movement.inventory[slotIdx];
                     movement.inventory[slotIdx] = temp;
-                    movement.updateEquippedWeaponFromHotbar();
-
                 }
+                movement.updateEquippedWeaponFromHotbar();
                 heldSlotIndex[0] = -1;
                 inventoryDialog.dispose();
                 openInventoryWindow();
@@ -3081,18 +3264,52 @@ public class MapEditorWindow extends JFrame{
                     if(SwingUtilities.isRightMouseButton(e)){
                         Item item = movement.inventory[idx];
                         if(item != null){
-                            int choice = JOptionPane.showConfirmDialog(inventoryDialog, "Drop '" + item.name + "' into the world?", "Drop Item", JOptionPane.YES_NO_OPTION);
-                            if(choice == JOptionPane.YES_OPTION){
-                                item.x = (int) movement.getPlayerX();
-                                item.y = (int) movement.getPlayerY();
-                                // item.startX = item.x;
-                                // item.startY = item.y;
-                                item.isInInventory = false;
-                                movement.worldItems.add(item);
-                                movement.inventory[idx] = null;
-                                movement.updateEquippedWeaponFromHotbar();
-                                inventoryDialog.dispose();
-                                openInventoryWindow();
+                            if(item.appliedEnchantments != null && !item.appliedEnchantments.isEmpty()){
+                                String[] options = new String[item.appliedEnchantments.size()];
+                                for(int k = 0; k < item.appliedEnchantments.size(); k++){
+                                    options[k] = item.appliedEnchantments.get(k).name;
+                                }
+                                String chosen = (String) JOptionPane.showInputDialog(inventoryDialog, "Select enchatment tot ake off:", "Remove Enchantment", JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+                                if(chosen != null){
+                                    Item removed = null;
+                                    for(Item ench : item.appliedEnchantments){
+                                        if(ench.name.equals(chosen)){
+                                            removed = ench;
+                                            break;
+                                        }
+                                    }
+                                    if(removed != null){
+                                        item.appliedEnchantments.remove(removed);
+                                        boolean placed = false;
+                                        for(int s = 0; s < movement.inventory.length; s++){
+                                            if(movement.inventory[s] == null){
+                                                movement.inventory[s] = removed;
+                                                placed = true;
+                                                break;
+                                            }
+                                        }
+                                        if(!placed){
+                                            removed.x = (int) movement.getPlayerX();
+                                            removed.y = (int) movement.getPlayerY();
+                                            removed.isInInventory = false;
+                                            movement.worldItems.add(removed);
+                                        }
+                                        inventoryDialog.dispose();
+                                        openInventoryWindow();
+                                    }
+                                }
+                            }else{
+                                int choice = JOptionPane.showConfirmDialog(inventoryDialog, "Drop '" + item.name + "' into the world?", "Drop Item", JOptionPane.YES_NO_OPTION);
+                                if(choice == JOptionPane.YES_OPTION){
+                                    item.x = (int) movement.getPlayerX();
+                                    item.y = (int) movement.getPlayerY();
+                                    item.isInInventory = false;
+                                    movement.worldItems.add(item);
+                                    movement.inventory[idx] = null;
+                                    movement.updateEquippedWeaponFromHotbar();
+                                    inventoryDialog.dispose();
+                                    openInventoryWindow();
+                                }
                             }
                         }
                     }
@@ -3115,9 +3332,17 @@ public class MapEditorWindow extends JFrame{
                         if(current.type != null){
                             maxChars = Math.max(maxChars, ("Type: " + current.type.name()).length());
                         }
-                        if(current.effects != null && !current.effects.isEmpty()){
-                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : current.effects.entrySet()){
-                                String label = entry.getKey().name().replace("_", " ") + ": " + entry.getValue();
+                        if(current.getTotalEffects() != null && !current.getTotalEffects().isEmpty()){
+                            Map<ItemRegistry.Effect, Double> total = current.getTotalEffects();
+                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : total.entrySet()){
+                                ItemRegistry.Effect fx = entry.getKey();
+                                double totalVal = entry.getValue();
+                                double origVal = (current.effects != null) ? current.effects.getOrDefault(fx, 0.0) : 0.0;
+
+                                String label = entry.getKey().name().replace("_", " ") + ": " + totalVal;
+                                if(item.appliedEnchantments != null && !item.appliedEnchantments.isEmpty()){
+                                    label += " (" + origVal + ")";
+                                }
                                 maxChars = Math.max(maxChars, label.length());
                             }
                         }else{
@@ -3126,7 +3351,7 @@ public class MapEditorWindow extends JFrame{
 
                         int dynamicWidth = Math.max(230, 30 + (maxChars * 9));
 
-                        int effectLines = (current.effects != null && !current.effects.isEmpty()) ? current.effects.size() : 1;
+                        int effectLines = (current.getTotalEffects() != null && !current.getTotalEffects().isEmpty()) ? current.getTotalEffects().size() : 1;
                         boolean hasPath = current.type == Item.ItemType.WEAPON && current.attackX != null && !current.attackX.isEmpty();
                         int height = 70 + (effectLines * 22) + (hasPath ? 115 : 10);
 
@@ -3506,7 +3731,7 @@ public class MapEditorWindow extends JFrame{
                 }
             }
 
-            if(itemMapID == -1) itemMapID = 1; 
+            if(itemMapID == -1) itemMapID = 1;
 
 
             if(kind.equals("object")){
@@ -3700,7 +3925,8 @@ public class MapEditorWindow extends JFrame{
                 int x = 0, y = 0, width = 64, height = 64;
                 double health = 500, damage = 15;
                 int bx = 0, by = 0, bw = 600, bh = 600;
-                Boss newBoss = null;
+                String phasesStr = "";
+                // Boss newBoss = null;
                 for(String prop : properties){
                     int colonIdx = prop.indexOf(":");
                     if(colonIdx == -1) continue;
@@ -3718,15 +3944,79 @@ public class MapEditorWindow extends JFrame{
                         case "boundaryY": by = Integer.parseInt(val); break;
                         case "boundaryW": bw = Integer.parseInt(val); break;
                         case "boundaryH": bh = Integer.parseInt(val); break;
+                        case "phases": phasesStr = val; break;
                     }
                 }
                 Rectangle bRect = new Rectangle(bx, by, bw, bh);
-                newBoss = new Boss(name, x, y, width, height, health, damage, targetMapID, bRect);
-                newBoss.phases.clear();
-                newBoss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
-                newBoss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
+                Boss boss = new Boss(name, x, y, width, height, health, damage, targetMapID, bRect);
+                boss.phases.clear();
+                
+                if(!phasesStr.isEmpty() && !phasesStr.equals("[]")){
+                    String trimmedPhases = phasesStr.replace("[", "").replace("]", "").trim();
+                    String[] phaseBlocks = trimmedPhases.split("\\},\\s*\\{");
+                    for(String pb : phaseBlocks){
+                        String pBlock = "{" + pb.replace("{", "").replace("}", "") + "}";
+                        double threshold = 1.0;
+                        BossPhase.MovementType movType = BossPhase.MovementType.RUSH;
+                        int delay = 60, count = 1, framesBetween = 5;
+                        double angle = 0.0;
+                        BossPhase.TargetType targetType = BossPhase.TargetType.PLAYER;
+                        BossPhase.ProjectileType projType = BossPhase.ProjectileType.NO_GRAVITY;
+                        String effect = "";
+                        ArrayList<Integer> absX = new ArrayList<>();
+                        ArrayList<Integer> absY = new ArrayList<>();
+                        ArrayList<Double> speed = new ArrayList<>();
+                        ArrayList<Boolean> isSpeed = new ArrayList<>();
+
+                        for(String pProp : pBlock.replace("{", "").replace("}", "").split(",(?![^\\[]*\\])(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")){
+                            int colon = pProp.indexOf(":");
+                            if(colon == -1) continue;
+                            String pk = pProp.substring(0, colon).replace("\"", "").trim();
+                            String pv = pProp.substring(colon + 1).replace("\"", "").trim();
+                            switch(pk){
+                                case "threshold": threshold = Double.parseDouble(pv); break;
+                                case "movement": movType = BossPhase.MovementType.valueOf(pv); break;
+                                case "delay": delay = Integer.parseInt(pv); break;
+                                case "count": count = Integer.parseInt(pv); break;
+                                case "angle": angle = Double.parseDouble(pv); break;
+                                case "framesBetween": framesBetween = Integer.parseInt(pv); break;
+                                case "target": targetType = BossPhase.TargetType.valueOf(pv); break;
+                                case "projType": projType = BossPhase.ProjectileType.valueOf(pv); break;
+                                case "effects": effect = pv; break;
+                                case "pathX":
+                                    if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) absX.add(Integer.parseInt(s.trim()));
+                                    break;
+                                case "pathY":
+                                    if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) absY.add(Integer.parseInt(s.trim()));
+                                    break;
+                                case "pathSpeed":
+                                    if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) speed.add(Double.parseDouble(s.trim()));
+                                    break;
+                                case "pathSpeedIsSpeed":
+                                    if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) isSpeed.add(Boolean.parseBoolean(s.trim()));
+                                    break;
+                            }
+                        }
+                        BossPhase bp = new BossPhase(threshold, movType, delay);
+                        bp.projectileCount = count;
+                        bp.angleBetweenProjectiles = angle;
+                        bp.framesBetweenProjectiles = framesBetween;
+                        bp.targetType = targetType;
+                        bp.projectileType = projType;
+                        bp.projectileEffects = parseEffects(effect);
+
+                        bp.pathX = absX;
+                        bp.pathY = absY;
+                        bp.pathSpeed = speed;
+                        bp.pathSpeedIsSpeed = isSpeed;
+                        boss.phases.add(bp);
+                    }
+                }
+                if(boss.phases.isEmpty()){
+                    boss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
+                }
                 if(gameCanvas.getMovement() != null && gameCanvas.getMovement().bosses != null){
-                    gameCanvas.getMovement().bosses.add(newBoss);
+                    gameCanvas.getMovement().bosses.add(boss);
                 }
             }
         }
@@ -3836,8 +4126,8 @@ public class MapEditorWindow extends JFrame{
                     for(int i = 0; i < b.phases.size(); i++){
                         BossPhase bp = b.phases.get(i);
                         if(i > 0) phasesJson.append(",");
-                        phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"damage\":%.2f, \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
-                                bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), bp.projectileDamage,
+                        phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
+                                bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects),
                                 bp.pathX.toString(), bp.pathY.toString(), bp.pathSpeed.toString(), bp.pathSpeedIsSpeed.toString()));
                     }
                     phasesJson.append("]");
@@ -4076,7 +4366,10 @@ public class MapEditorWindow extends JFrame{
         }
         JList<String> listPhases = new JList<>(phaseListModel);
 
-        JPanel detailsPanel = new JPanel(new GridLayout(0, 2, 5, 5));
+        JPanel detailsPanel = new JPanel(new GridLayout(5, 5));
+        JPanel formGrid = new JPanel(new GridLayout(0, 2, 5, 5));
+
+
         JTextField txtThreshold = new JTextField();
         JComboBox<BossPhase.MovementType> cmbMovement = new JComboBox<>(BossPhase.MovementType.values());
         JTextField txtDelay = new JTextField();
@@ -4085,22 +4378,81 @@ public class MapEditorWindow extends JFrame{
         JTextField txtFramesBetweenProj = new JTextField();
         JComboBox<BossPhase.TargetType> cmbTarget = new JComboBox<>(BossPhase.TargetType.values());
         JComboBox<BossPhase.ProjectileType> cmbProjType = new JComboBox<>(BossPhase.ProjectileType.values());
-        JTextField txtProjDamage = new JTextField();
+        // JTextField txtProjDamage = new JTextField();
+        // JTextField txtProjEffects = new JTextField(serializeEffects(phase.projectileEffects));
 
-        detailsPanel.add(new JLabel("Health Threshold (0.0 - 1.0:")); detailsPanel.add(txtThreshold);
-        detailsPanel.add(new JLabel("Movement Type:")); detailsPanel.add(cmbMovement);
-        detailsPanel.add(new JLabel("Timing Delay (frames):")); detailsPanel.add(txtDelay);
-        detailsPanel.add(new JLabel("Projectile Count:")); detailsPanel.add(txtProjCount);
-        detailsPanel.add(new JLabel("Angle Between Projectiles:")); detailsPanel.add(txtAngle);
-        detailsPanel.add(new JLabel("Frames Between Projectiles:")); detailsPanel.add(txtFramesBetweenProj);
-        detailsPanel.add(new JLabel("Target Type:")); detailsPanel.add(cmbTarget);
-        detailsPanel.add(new JLabel("Projectile Type:")); detailsPanel.add(cmbProjType);
-        detailsPanel.add(new JLabel("Projectile Damage:")); detailsPanel.add(txtProjDamage);
+        formGrid.add(new JLabel("Health Threshold (0.0 - 1.0:")); formGrid.add(txtThreshold);
+        formGrid.add(new JLabel("Movement Type:")); formGrid.add(cmbMovement);
+        formGrid.add(new JLabel("Timing Delay (frames):")); formGrid.add(txtDelay);
+        formGrid.add(new JLabel("Projectile Count:")); formGrid.add(txtProjCount);
+        formGrid.add(new JLabel("Angle Between Projectiles:")); formGrid.add(txtAngle);
+        formGrid.add(new JLabel("Frames Between Projectiles:")); formGrid.add(txtFramesBetweenProj);
+        formGrid.add(new JLabel("Target Type:")); formGrid.add(cmbTarget);
+        formGrid.add(new JLabel("Projectile Type:")); formGrid.add(cmbProjType);
+        // detailsPanel.add(new JLabel("Projectile Effects:")); detailsPanel.add(txtProjEffects);
 
         JButton btnEditWaypoints = new JButton("Edit Phase Waypoints");
-        detailsPanel.add(new JLabel("Waypoints:")); detailsPanel.add(btnEditWaypoints);
+        formGrid.add(new JLabel("Waypoints:")); formGrid.add(btnEditWaypoints);
+
+        detailsPanel.add(formGrid, BorderLayout.NORTH);
+
+        JPanel effectsPanel = new JPanel(new BorderLayout(5, 5));
+        effectsPanel.setBorder(BorderFactory.createTitledBorder("Projectile Effects Manager"));
+
+        JPanel effectInputRow = new JPanel(new GridLayout(1, 4, 5, 0));
+        JComboBox<ItemRegistry.Effect> cmbEffectType = new JComboBox<>(ItemRegistry.getEffects());
+        JTextField txtEffectVal = new JTextField(5);
+        JButton btnAddOrUpdateEffect = new JButton("Set Effect");
+        JButton btnRemoveEffect = new JButton("Remove Selected");
+
+        effectInputRow.add(cmbEffectType);
+        effectInputRow.add(txtEffectVal);
+        effectInputRow.add(btnAddOrUpdateEffect);
+        effectInputRow.add(btnRemoveEffect);
+
+        DefaultListModel<String> effectListModel = new DefaultListModel<>();
+        JList<String> lstEffects = new JList<>(effectListModel);
+        JScrollPane effectScrollPane = new JScrollPane(lstEffects);
+        effectScrollPane.setPreferredSize(new Dimension(200, 90));
+
+        effectsPanel.add(effectInputRow, BorderLayout.NORTH);
+        effectsPanel.add(effectScrollPane, BorderLayout.CENTER);
+
+        detailsPanel.add(effectsPanel, BorderLayout.CENTER);
+
 
         final int[] lastSelectedIndex = {-1};
+        final Map<ItemRegistry.Effect, Double>[] activePhaseEffects = new Map[]{new java.util.LinkedHashMap<>();}
+        
+        Runnable refreshEffectList = () -> {
+            effectListModel.clear();
+            if(activePhaseEffects[0] != null){
+                for(Map.Entry<ItemRegistry.Effect, Double> entry : activePhaseEffects[0].entrySet()){
+                    effectListModel.addElement(entry.getKey().name() + " : " + entry.getValue());
+                }
+            }
+        };
+
+        btnAddOrUpdateEffect.addActionListener(ae -> {
+            ItemRegistry.Effect selectedType= (ItemRegistry.Effect) cmbEffectType.getSelectedItem();
+            String val = txtEffectVal.getText().trim();
+            if(!val.isEmpty() && activePhaseEffects[0] != null){
+                try{
+                    activePhaseEffects[0].put(selectedType, Double.parseDouble(val));
+                    refreshEffectList.run();
+                    txtEffectVal.setText("");
+                }catch(NumberFormatException ignore){}
+            }
+        });
+
+        btnRemoveEffect.addActionListener(ae -> {
+            String selectedItemStr = lstEffects.getSelectedValue();
+            if(selectedItemStr != null && activePhaseEffects[0] != null){
+                String key = selectedItemStr.split(":")[0].trim();
+                activePhaseEffects[0].remove(ItemRegistry.Effect.valueOf(key));
+                refreshEffectList.run();
+            }
+        });
 
         java.util.function.Consumer<Integer> savePhaseData = (idx) -> {
             if(idx >= 0 && idx < boss.phases.size()){
@@ -4114,7 +4466,9 @@ public class MapEditorWindow extends JFrame{
                     bp.framesBetweenProjectiles = Integer.parseInt(txtFramesBetweenProj.getText().trim());
                     bp.targetType = (BossPhase.TargetType) cmbTarget.getSelectedItem();
                     bp.projectileType = (BossPhase.ProjectileType) cmbProjType.getSelectedItem();
-                    bp.projectileDamage = Double.parseDouble(txtProjDamage.getText().trim());
+                    if(activePhaseEffects[0] != null){
+                        bp.projectileEffects = new java.util.LinkedHashMap<>(activePhaseEffects[0]);
+                    }
                 }catch(NumberFormatException ignored){}
             }
         };
@@ -4138,8 +4492,14 @@ public class MapEditorWindow extends JFrame{
                 txtFramesBetweenProj.setText(String.valueOf(bp.framesBetweenProjectiles));
                 cmbTarget.setSelectedItem(bp.targetType);
                 cmbProjType.setSelectedItem(bp.projectileType);
-                txtProjDamage.setText(String.valueOf(bp.projectileDamage));
+                txtProjEffects.setText(serializeEffects(bp.projectileEffects));
+
+                activePhaseEffects[0] = new java.util.LinkedHashMap<>(bp.projectileEffects != null ? bp.projectileEffects : new java.util.HashMap<>());
+                refreshEffectList.run();
+
                 lastSelectedIndex[0] = newIdx;
+                boss.currentPhaseIndex = newIdx;
+                if(gameCanvas != null) gameCanvas.repaint();
             }
         });
 
@@ -4167,6 +4527,7 @@ public class MapEditorWindow extends JFrame{
             int idx = listPhases.getSelectedIndex();
             if(idx >= 0 && idx < boss.phases.size()){
                 savePhaseData.accept(idx);
+                phaseDialog.dispose();
             }
         });
 
@@ -4224,6 +4585,20 @@ public class MapEditorWindow extends JFrame{
             listWp.setSelectedIndex(phase.pathX.size() - 1);
         });
 
+        JButton btnRemove = new JButton("Remove Waypoint");
+        btnRemove.addActionListener(e -> {
+            int idx = listWp.getSelectedIndex();
+            if(idx >= 0 && idx < phase.pathX.size()){
+                phase.pathX.remove(idx);
+                phase.pathY.remove(idx);
+                if(idx < phase.pathSpeed.size()) phase.pathSpeed.remove(idx);
+                if(idx < phase.pathSpeedIsSpeed.size()) phase.pathSpeedIsSpeed.remove(idx);
+                wpModel.remove(idx);
+                if(wpModel.getSize() > 0) listWp.setSelectedIndex(Math.max(0, idx - 1));
+                gameCanvas.repaint();
+            }
+        });
+
         JButton btnSave = new JButton("Save Waypoint");
         btnSave.addActionListener(e -> {
             int idx = listWp.getSelectedIndex();
@@ -4234,14 +4609,18 @@ public class MapEditorWindow extends JFrame{
                     phase.pathSpeed.set(idx, Double.parseDouble(txtSpd.getText().trim()));
                     phase.pathSpeedIsSpeed.set(idx, cmbIsSpd.getSelectedIndex() == 0);
                     wpModel.set(idx, String.format("Waypoint %d: (%d, %d)", idx + 1, phase.pathX.get(idx), phase.pathY.get(idx)));
+                    phase.movementType = BossPhase.MovementType.WAYPOINTS;
+                    gameCanvas.repaint();
+                    wpDialog.dispose();
                 }catch(NumberFormatException ignored){}
             }
         });
 
         JPanel bp = new JPanel();
-        bp.add(btnAdd); bp.add(btnSave);
+        bp.add(btnAdd); bp.add(btnRemove); bp.add(btnSave);
         wpDialog.add(new JScrollPane(listWp), BorderLayout.WEST);
         wpDialog.add(editPanel, BorderLayout.CENTER);
+        wpDialog.add(bp, BorderLayout.SOUTH);
         wpDialog.setLocationRelativeTo(parent);
         if(wpModel.getSize() > 0) listWp.setSelectedIndex(0);
         wpDialog.setVisible(true);
@@ -4301,9 +4680,15 @@ public class MapEditorWindow extends JFrame{
         for(int i = 0; i < b.phases.size(); i++){
             BossPhase bp = b.phases.get(i);
             if(i > 0) phasesJson.append(",");
-            phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"damage\":%.2f, \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
-                    bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), bp.projectileDamage,
-                    bp.pathX.toString(), bp.pathY.toString(), bp.pathSpeed.toString(), bp.pathSpeedIsSpeed.toString()));
+            ArrayList<Integer> relX = new ArrayList<>();
+            ArrayList<Integer> relY = new ArrayList<>();
+            for(int w = 0; w < bp.pathX.size(); w++){
+                relX.add(bp.pathX.get(w) - b.x);
+                relY.add(bp.pathY.get(w) - b.y);
+            }
+            phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
+                    bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects),
+                    relX.toString(), relY.toString(), bp.pathSpeed.toString(), bp.pathSpeedIsSpeed.toString()));
         }
         phasesJson.append("]");
 
@@ -4346,6 +4731,7 @@ public class MapEditorWindow extends JFrame{
                             String name = templateName;
                             int width = 64, height = 64, bx = x - 300, by = y - 300, bw = 600, bh = 600;
                             double health = 500.0, damage = 15.0;
+                            String phasesStr = "";
 
                             // Parse simple properties
                             for(String prop : jsonBlock.replace("{","").replace("}","").split(",(?![^\\[]*\\])(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")){
@@ -4362,20 +4748,91 @@ public class MapEditorWindow extends JFrame{
                                     case "boundaryY": by = Integer.parseInt(v); break;
                                     case "boundaryW": bw = Integer.parseInt(v); break;
                                     case "boundaryH": bh = Integer.parseInt(v); break;
+                                    case "phases": phasesStr = v; break;
                                 }
                             }
 
                             Rectangle bRect = new Rectangle(bx, by, bw, bh);
                             Boss boss = new Boss(name, x, y, width, height, health, damage, mapID, bRect);
-                            // Default phase if phases array parsing is custom
-                            boss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
+                            boss.phases.clear();
+
+                            if(!phasesStr.isEmpty() && !phasesStr.equals("[]")){
+                                String trimmedPhases = phasesStr.replace("[", "").replace("]", "").trim();
+                                String[] phaseBlocks = trimmedPhases.split("\\},\\s*\\{");
+                                for(String pb : phaseBlocks){
+                                    String pBlock = "{" + pb.replace("{", "").replace("}", "") + "}";
+                                    double threshold = 1.0;
+                                    BossPhase.MovementType movType = BossPhase.MovementType.RUSH;
+                                    int delay = 60, count = 1, framesBetween = 5;
+                                    double angle = 0.0;
+                                    BossPhase.TargetType targetType = BossPhase.TargetType.PLAYER;
+                                    BossPhase.ProjectileType projType = BossPhase.ProjectileType.NO_GRAVITY;
+                                    String effect = "";
+                                    ArrayList<Integer> relX = new ArrayList<>();
+                                    ArrayList<Integer> relY = new ArrayList<>();
+                                    ArrayList<Double> speed = new ArrayList<>();
+                                    ArrayList<Boolean> isSpeed = new ArrayList<>();
+
+                                    for(String pProp : pBlock.replace("{", "").replace("}", "").split(",(?![^\\[]*\\])(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")){
+                                        int colon = pProp.indexOf(":");
+                                        if(colon == -1) continue;
+                                        String pk = pProp.substring(0, colon).replace("\"", "").trim();
+                                        String pv = pProp.substring(colon + 1).replace("\"", "").trim();
+                                        switch (pk){
+                                            case "threshold": threshold = Double.parseDouble(pv); break;
+                                            case "movement": movType = BossPhase.MovementType.valueOf(pv); break;
+                                            case "delay": delay = Integer.parseInt(pv); break;
+                                            case "count": count = Integer.parseInt(pv); break;
+                                            case "angle": angle = Double.parseDouble(pv); break;
+                                            case "framesBetween": framesBetween = Integer.parseInt(pv); break;
+                                            case "target": targetType = BossPhase.TargetType.valueOf(pv); break;
+                                            case "projType": projType = BossPhase.ProjectileType.valueOf(pv); break;
+                                            case "effects": effect = pv; break;
+                                            case "pathX":
+                                                if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) relX.add(Integer.parseInt(s.trim()));
+                                                break;
+                                            case "pathY":
+                                                if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) relY.add(Integer.parseInt(s.trim()));
+                                                break;
+                                            case "pathSpeed":
+                                                if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) speed.add(Double.parseDouble(s.trim()));
+                                                break;
+                                            case "pathSpeedIsSpeed":
+                                                if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) isSpeed.add(Boolean.parseBoolean(s.trim()));
+                                                break;
+                                        }
+                                    }
+                                    BossPhase bp = new BossPhase(threshold, movType, delay);
+                                    bp.projectileCount = count;
+                                    bp.angleBetweenProjectiles = angle;
+                                    bp.framesBetweenProjectiles = framesBetween;
+                                    bp.targetType = targetType;
+                                    bp.projectileType = projType;
+                                    bp.projectileEffects = parseEffects(effect);
+
+                                    for(int i = 0; i < relX.size(); i++){
+                                        bp.pathX.add(x + relX.get(i));
+                                        bp.pathY.add(y + relY.get(i));
+                                    }
+                                    bp.pathSpeed = speed;
+                                    bp.pathSpeedIsSpeed = isSpeed;
+
+                                    boss.phases.add(bp);
+                                }
+                            }
+
+                            if(boss.phases.isEmpty()){
+                                boss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
+                            }
                             return boss;
                         }
                     }
                 }
             }catch(IOException ignore){}
         }
-        return new Boss(templateName, x, y, 64, 64, 500.0, 15.0, mapID, new Rectangle(x - 300, y - 300, 600, 600));
+        Boss defaultBoss = new Boss(templateName, x, y, 64, 64, 500.0, 15.0, mapID, new Rectangle(x - 300, y - 300, 600, 600));
+        defaultBoss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
+        return defaultBoss;
     }
 
     public void updateMapIDField(String text){ if(txtMapID != null) txtMapID.setText(text);}
