@@ -14,6 +14,5 @@
  {"kind":"enemy", "name":"asdfgasfsdfasdf", "width":36, "height":36, "velX":3.0000, "jumpHeight":-15.5000, "intervalMax":180, "intervalMin":60, "hasPathfinding":false, "type":"JUMPING"},
  {"kind":"item", "name":"Lightning booster", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
  {"kind":"item", "name":"Lightning booster", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
- {"kind":"item", "name":"Lightning booster2", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false},
- {"kind":"item", "name":"Lightning booster3", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false, "isProjectile":false, "throwSpeed":10.00, "projectileGravity":0.50}
+ {"kind":"item", "name":"Lightning booster", "type":"ENCHANTMENT", "colorRGB":-3407668, "width":32, "height":32, "effects":"", "attackX":[], "attackY":[], "speed":[], "isSpeed":[], "reverseDirection":false, "moveWithPlayer":false, "isProjectile":false, "throwSpeed":10.00, "projectileGravity":0.50}
 ]
