@@ -8,6 +8,8 @@ anything new added will be labeled "UPDATE (version #)" at the bottom of this fi
 
 
 control buttons arrow keys, z, x, c, f, e, 1-0
+IMPORTANT: you can change the keybinds throught the change keybinds button, this also allows you to view
+the keybinds.
 controls: arrow keys for movement (down on magenta platforms to go through them) Z for zooming
 X for dashing (please don't press modifier keys (shift, ctrl, alt, etc..) it bugs slightly)
 red kills you, enemies (small moving guys) kill you
@@ -65,6 +67,19 @@ UPDATE 6:
     press 1-0 or scroll to move through the hotbar, attack with the currently selected object, also added actual effects to some of the damages
     lightning damage, if it has bounces left bounces to other enemies and also does damage to them with a visual effect, fire makes them take
     30% of original damage over 10 seconds, cold should slow them down (doesn't work yet)
+
+UPDATE 7:
+    modified items to include projectiles, so that you can throw them and try to hit an enemy to kill it.
+    modified inventory again to include armor which applies it's effect to any weapon you are holding and added enchantment
+    type items, they can be applied to and removed from items and they just give a bonus effect to that item (ex. lightning boost
+    contains, LIGHTNING_DAMAGE: 10, LIGHTNING_BOUNCE: 2, and LIGHTNING_BOUNCE_DISTANCE: 300, when attacking with an enchanted item
+    it adds those effects and does additional lightning damage + bounces)
+    also added bosses
+    BOSSES:
+        have phase which allow you to customize what the boss does each phase where phases are hit by setting a health threshold
+        and if the boss goes under that, that phase starts. phases are customize with boss movement, boss projectiles including
+        projectile count, target, angle between projectiles, frames between projectiles, projectile type (GRAVITY, NO_GRAVITY)
+        and you can also give the boss a boundary that it will only update within that boundary.
 
 if you enjoyed playing please message me with what features you think i should add! (feedback is appreciated)
 also if you go into the src folder and look at levels.json you can copy/paste to let other people play your level 
