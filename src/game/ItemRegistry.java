@@ -22,7 +22,7 @@ public enum ItemRegistry {
     private final Boolean moveWithPlayer;
 
     public enum Effect{
-        DAMAGE, VALUE, DURABILITY, HEALING, FIRE_DAMAGE, COLD_DAMAGE, LIGHTNING_DAMAGE, LIGHTNING_BOUNCE, LIGHTNING_BOUNCE_DISTANCE;
+        DAMAGE, VALUE, DURABILITY, HEALING, FIRE_DAMAGE, COLD_DAMAGE, LIGHTNING_DAMAGE, LIGHTNING_BOUNCE, LIGHTNING_BOUNCE_DISTANCE, ARMOR;
     }
 
     ItemRegistry(String displayName, Item.ItemType type, Color color, int width, int height, Map<Effect, Double> effects, boolean reverse, boolean moveWithPlayer){

@@ -94,6 +94,7 @@ public class MapEditorWindow extends JFrame{
     private JButton btnExportLevel = new JButton("Export level");
     private JButton btnImportLevel = new JButton("Import level");
     JButton btnDeleteLevel = new JButton("Delete Level");
+    JButton btnKeybinds = new JButton("Change Keybinds");
 
     //enemy editing
     private Enemy propertyEditingEnemy = null;
@@ -490,7 +491,7 @@ public class MapEditorWindow extends JFrame{
         controlPanel.add(lblZoom);
 
         Dimension btnSize = new Dimension(200, 32);
-        JButton[] actionButtons = {btnSave, btnPlay, btnExit, btnLoad, btnFreePlace, btnNew, btnSelectLevelMenu, btnExportLevel, btnImportLevel, btnDeleteLevel};
+        JButton[] actionButtons = {btnSave, btnPlay, btnExit, btnLoad, btnFreePlace, btnNew, btnSelectLevelMenu, btnExportLevel, btnImportLevel, btnDeleteLevel, btnKeybinds};
         for (JButton btn : actionButtons) {
             btn.setMaximumSize(btnSize);
             btn.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -570,6 +571,7 @@ public class MapEditorWindow extends JFrame{
                 selectedEnemy = null;
                 selectedObject = null;
                 selectedItem = null;
+                selectedBoss = null;
                 gameCanvas.getMovement().playerCurrentHealth = gameCanvas.getMovement().playerMaxHealth;
                 for(Enemy enemy : gameCanvas.getMovement().getEnemies()){
                     enemy.burnDamagePerTick = 0;
@@ -614,6 +616,10 @@ public class MapEditorWindow extends JFrame{
                 if(movement.equippedWeapon != null){
                     movement.equippedWeapon = null;
                 }
+                movement.equippedHelmet = null;
+                movement.equippedChestplate = null;
+                movement.equippedPants = null;
+                movement.equippedBoots = null;
             }
             gameCanvas.getMovement().setDeathCount(0);
             gameCanvas.setEditorMode(true);
@@ -736,7 +742,8 @@ public class MapEditorWindow extends JFrame{
                 gameCanvas.repaint();
             }
         });
-        
+        btnKeybinds.addActionListener(e -> openKeybindsDialog());
+
         controlPanel.add(btnDeleteLevel);
 
         JScrollPane scrollPaneWrapper = new JScrollPane(controlPanel);
@@ -2034,7 +2041,6 @@ public class MapEditorWindow extends JFrame{
         importDialog.setVisible(true);
     }
 
-    //good
     private Item createItemFromTemplate(String templateName, Item.ItemType type, int x, int y, int mapID){
         for(ItemRegistry reg : ItemRegistry.values()){
             Item temp = reg.create(x, y, mapID);
@@ -2168,7 +2174,7 @@ public class MapEditorWindow extends JFrame{
 
         formPanel.add(new JLabel("Activates Channel ID:"));
         JTextField txtActivatesChannel = new JTextField(String.valueOf(obj.activatesChannel));
-        txtActivatesChannel.setEnabled(obj.type == GameObject.Type.trigger);
+        txtActivatesChannel.setEnabled(obj.type == GameObject.Type.trigger || obj.type == GameObject.Type.teleporter);
         formPanel.add(txtActivatesChannel);
 
         formPanel.add(new JLabel("Triggered Start X:"));
@@ -2892,6 +2898,7 @@ public class MapEditorWindow extends JFrame{
                 item.height = Integer.parseInt(txtHeight.getText().trim());
                 item.type = (Item.ItemType) cmbType.getSelectedItem();
                 item.color = chosenColor[0];
+                item.effects = new java.util.LinkedHashMap<>(effectMap);
 
                 saveItemTemplateManual(item, "src/savedObjects.json");
                 JOptionPane.showMessageDialog(itemDialog, "Item template saved success");
@@ -3107,9 +3114,73 @@ public class MapEditorWindow extends JFrame{
 
         Movement movement = gameCanvas.getMovement();
 
+        JPanel mainInventoryPanel = new JPanel(new BorderLayout(10, 10));
+        mainInventoryPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        mainInventoryPanel.setBackground(new Color(50, 50, 50));
+
         JPanel gridPanel = new JPanel(new GridLayout(12, 10, 4, 4));
-        gridPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        // gridPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         gridPanel.setBackground(new Color(50, 50, 50));
+        
+        JButton[] slotButtons = new JButton[120];
+        final int[] heldSlotIndex = {-1};
+
+        JPanel armorPanel = new JPanel(new GridLayout(4, 1, 4, 4));
+        armorPanel.setBackground(new Color(40, 40, 40));
+        armorPanel.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(Color.GRAY), "Armor", 0, 0, new Font("Arial", Font.BOLD, 12), Color.WHITE));
+
+        Item.ItemType[] armorTypes = {Item.ItemType.HELMET, Item.ItemType.CHESTPLATE, Item.ItemType.PANTS, Item.ItemType.BOOTS};
+        String[] armorLabels = {"Helmet", "Chest", "Pants", "Boots"};
+
+        for(int a = 0; a < 4; a++){
+            final Item.ItemType aType = armorTypes[a];
+            JButton armorBtn = new JButton(armorLabels[a]);
+            armorBtn.setPreferredSize(new Dimension(42, 42));
+            armorBtn.setFocusPainted(false);
+
+            Item currentArmor = null;
+            if(aType == Item.ItemType.HELMET) currentArmor = movement.equippedHelmet;
+            else if(aType == Item.ItemType.CHESTPLATE) currentArmor = movement.equippedChestplate;
+            else if(aType == Item.ItemType.PANTS) currentArmor = movement.equippedPants;
+            else if(aType == Item.ItemType.BOOTS) currentArmor = movement.equippedBoots;
+
+            if(currentArmor != null){
+                armorBtn.setBackground(currentArmor.color != null ? currentArmor.color : Color.WHITE);
+                armorBtn.setToolTipText(currentArmor.name);
+                armorBtn.setText("");
+            }else{
+                armorBtn.setBackground(new Color(60, 60, 60));
+            }
+
+            armorBtn.addActionListener(e -> {
+                if(heldSlotIndex[0] != -1){
+                    Item heldItem = movement.inventory[heldSlotIndex[0]];
+                    if(heldItem != null && heldItem.type== aType){
+                        movement.equipArmor(heldItem, heldSlotIndex[0]);
+                        movement.inventory[heldSlotIndex[0]] = null;
+                        heldSlotIndex[0] = -1;
+                        inventoryDialog.dispose();
+                        openInventoryWindow();
+                    }
+                }else{
+                    int freeSlot = -1;
+                    for(int s = 0; s < movement.inventory.length; s++){
+                        if(movement.inventory[s] == null){
+                            freeSlot = s;
+                            break;
+                        }
+                    }
+                    if(freeSlot != -1){
+                        movement.unequipArmor(aType, freeSlot);
+                        inventoryDialog.dispose();
+                        openInventoryWindow();
+                    }else{
+                        JOptionPane.showMessageDialog(inventoryDialog, "Inentory is full");
+                    }
+                }
+            });
+            armorPanel.add(armorBtn);
+        }
 
         JWindow hoverTooltip = new JWindow(inventoryDialog);
         hoverTooltip.setFocusableWindowState(false);
@@ -3151,7 +3222,7 @@ public class MapEditorWindow extends JFrame{
                         double origVal = (item.effects != null) ? item.effects.getOrDefault(fx, 0.0) : 0.0;
 
                         String label = fx.name().replace("_", " ") + ": " + totalVal;
-                        if(item.appliedEnchantments != null && !item.appliedEnchantments.isEmpty()){
+                        if(item.effects != null && totalVal != origVal){
                             label += " (" + origVal + ")";
                         }
                         g2.drawString(label, 15, y);
@@ -3219,8 +3290,7 @@ public class MapEditorWindow extends JFrame{
         // tooltipPanel.setBackground(new Color(20, 20, 26, 240));
         hoverTooltip.add(tooltipPanel);
 
-        JButton[] slotButtons = new JButton[120];
-        final int[] heldSlotIndex = {-1};
+        
 
         ActionListener slotClickListener = e -> {
             JButton btn = (JButton) e.getSource();
@@ -3234,6 +3304,16 @@ public class MapEditorWindow extends JFrame{
             }else{
                 int srcIdx = heldSlotIndex[0];
                 Item srcItem = movement.inventory[srcIdx];
+
+                if(srcItem != null && (srcItem.type == Item.ItemType.HELMET || srcItem.type == Item.ItemType.CHESTPLATE || srcItem.type == Item.ItemType.PANTS || srcItem.type == Item.ItemType.BOOTS)){
+                    movement.equipArmor(srcItem, srcIdx);
+                    movement.inventory[srcIdx] = null;
+                    heldSlotIndex[0] = -1;
+                    inventoryDialog.dispose();
+                    openInventoryWindow();
+                    return;
+                }
+
                 Item targetItem = movement.inventory[slotIdx];
                 if(srcItem != null && srcItem.type == Item.ItemType.ENCHANTMENT && targetItem.type != Item.ItemType.ENCHANTMENT){
                     targetItem.appliedEnchantments.add(srcItem);
@@ -3319,7 +3399,7 @@ public class MapEditorWindow extends JFrame{
             Item item = movement.inventory[i];
             if(item != null){
                 slotBtn.setBackground(item.color != null ? item.color : Color.WHITE);
-                slotBtn.setToolTipText(item.name + " (" + item.type + ")");
+                // slotBtn.setToolTipText(item.name + " (" + item.type + ")");
             }
 
             MouseAdapter hoverTracker = new MouseAdapter(){
@@ -3393,14 +3473,14 @@ public class MapEditorWindow extends JFrame{
             }
         });
         JScrollPane scrollPane = new JScrollPane(gridPanel);
+        mainInventoryPanel.add(armorPanel, BorderLayout.WEST);
+        mainInventoryPanel.add(scrollPane, BorderLayout.CENTER);
         inventoryDialog.add(new JLabel(" Top 10 slots represent inventory", JLabel.CENTER), BorderLayout.NORTH);
-        inventoryDialog.add(scrollPane, BorderLayout.CENTER);
+        inventoryDialog.add(mainInventoryPanel, BorderLayout.CENTER);
         inventoryDialog.setLocationRelativeTo(this);
         inventoryDialog.setVisible(true);
 
     }
-
-
 
     //handling winning
     public static void win() {
@@ -3420,7 +3500,6 @@ public class MapEditorWindow extends JFrame{
         }
     }
 
-    //good
     private java.util.List<String> getTemplatesForType(Item.ItemType targetType){
         java.util.List<String> result = new java.util.ArrayList<>();
 
@@ -3471,7 +3550,6 @@ public class MapEditorWindow extends JFrame{
         return result;
     }
  
-    //good
     private java.util.List<String> getTemplatesForEnemy(EnemyRegistry targetType){
         java.util.List<String> result = new java.util.ArrayList<>();
 
@@ -3570,7 +3648,6 @@ public class MapEditorWindow extends JFrame{
         }catch(java.io.IOException ex){}
     }
 
-    //good
     private Enemy createEnemyFromTemplate(String templateName, int x, int y, int mapID){
         EnemyRegistry reg = EnemyRegistry.fromDisplayName(templateName);
         if(reg != null && reg != EnemyRegistry.NONE){
@@ -3646,8 +3723,6 @@ public class MapEditorWindow extends JFrame{
         return null;
     }
  
-
-    //good
     public void saveStateForUndo(){
         String currentState = generateExportJson();
         undoStack.add(currentState);
@@ -3672,7 +3747,6 @@ public class MapEditorWindow extends JFrame{
         clearSelectionPoints();
     }
 
-    //probably good
     private void loadStateFromJsonIntoActiveMap(String jsonStringData){
         if(jsonStringData == null || jsonStringData.trim().isEmpty()) return;
         jsonStringData = jsonStringData.trim();
@@ -3963,6 +4037,7 @@ public class MapEditorWindow extends JFrame{
                         BossPhase.TargetType targetType = BossPhase.TargetType.PLAYER;
                         BossPhase.ProjectileType projType = BossPhase.ProjectileType.NO_GRAVITY;
                         String effect = "";
+                        Double throwSpeed = 8.0;
                         ArrayList<Integer> absX = new ArrayList<>();
                         ArrayList<Integer> absY = new ArrayList<>();
                         ArrayList<Double> speed = new ArrayList<>();
@@ -3983,6 +4058,7 @@ public class MapEditorWindow extends JFrame{
                                 case "target": targetType = BossPhase.TargetType.valueOf(pv); break;
                                 case "projType": projType = BossPhase.ProjectileType.valueOf(pv); break;
                                 case "effects": effect = pv; break;
+                                case "projThrowSpeed": throwSpeed = Double.parseDouble(pv); break;
                                 case "pathX":
                                     if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) absX.add(Integer.parseInt(s.trim()));
                                     break;
@@ -4004,6 +4080,7 @@ public class MapEditorWindow extends JFrame{
                         bp.targetType = targetType;
                         bp.projectileType = projType;
                         bp.projectileEffects = parseEffects(effect);
+                        bp.projectileThrowSpeed = throwSpeed;
 
                         bp.pathX = absX;
                         bp.pathY = absY;
@@ -4126,8 +4203,8 @@ public class MapEditorWindow extends JFrame{
                     for(int i = 0; i < b.phases.size(); i++){
                         BossPhase bp = b.phases.get(i);
                         if(i > 0) phasesJson.append(",");
-                        phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
-                                bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects),
+                        phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"projThrowSpeed\":\"%2f\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
+                                bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects), bp.projectileThrowSpeed,
                                 bp.pathX.toString(), bp.pathY.toString(), bp.pathSpeed.toString(), bp.pathSpeedIsSpeed.toString()));
                     }
                     phasesJson.append("]");
@@ -4240,7 +4317,7 @@ public class MapEditorWindow extends JFrame{
         StringBuilder sb = new StringBuilder();
         int idx = 0;
         for(Map.Entry<ItemRegistry.Effect, Double> entry : effectsMap.entrySet()){
-            if(idx > 0) sb.append(",");
+            if(idx > 0) sb.append(";");
             sb.append(entry.getKey().name()).append(":").append(entry.getValue());
             idx++;
         }
@@ -4251,7 +4328,7 @@ public class MapEditorWindow extends JFrame{
         java.util.Map<ItemRegistry.Effect, Double> map = new java.util.LinkedHashMap<>();
         if(effectsStr != null && !effectsStr.isEmpty() && !effectsStr.equals("null") && !effectsStr.equals("[]")){
             effectsStr = effectsStr.replace("\"", "").trim();
-            String[] pairs = effectsStr.split(",");
+            String[] pairs = effectsStr.split("[,;]");
             for(String p : pairs){
                 String[] kv = p.split(":");
                 if(kv.length == 2){
@@ -4270,7 +4347,6 @@ public class MapEditorWindow extends JFrame{
         }
         return map;
     }
-
 
     private void showBossConfigDialog(Boss boss){
         this.propertyEditingBoss = boss;
@@ -4366,7 +4442,7 @@ public class MapEditorWindow extends JFrame{
         }
         JList<String> listPhases = new JList<>(phaseListModel);
 
-        JPanel detailsPanel = new JPanel(new GridLayout(5, 5));
+        JPanel detailsPanel = new JPanel(new BorderLayout(5, 5));
         JPanel formGrid = new JPanel(new GridLayout(0, 2, 5, 5));
 
 
@@ -4378,18 +4454,17 @@ public class MapEditorWindow extends JFrame{
         JTextField txtFramesBetweenProj = new JTextField();
         JComboBox<BossPhase.TargetType> cmbTarget = new JComboBox<>(BossPhase.TargetType.values());
         JComboBox<BossPhase.ProjectileType> cmbProjType = new JComboBox<>(BossPhase.ProjectileType.values());
-        // JTextField txtProjDamage = new JTextField();
-        // JTextField txtProjEffects = new JTextField(serializeEffects(phase.projectileEffects));
+        JTextField txtThrowSpeed = new JTextField();
 
         formGrid.add(new JLabel("Health Threshold (0.0 - 1.0:")); formGrid.add(txtThreshold);
         formGrid.add(new JLabel("Movement Type:")); formGrid.add(cmbMovement);
         formGrid.add(new JLabel("Timing Delay (frames):")); formGrid.add(txtDelay);
         formGrid.add(new JLabel("Projectile Count:")); formGrid.add(txtProjCount);
-        formGrid.add(new JLabel("Angle Between Projectiles:")); formGrid.add(txtAngle);
+        formGrid.add(new JLabel("Angle Between Projectiles (radians):")); formGrid.add(txtAngle);
         formGrid.add(new JLabel("Frames Between Projectiles:")); formGrid.add(txtFramesBetweenProj);
         formGrid.add(new JLabel("Target Type:")); formGrid.add(cmbTarget);
         formGrid.add(new JLabel("Projectile Type:")); formGrid.add(cmbProjType);
-        // detailsPanel.add(new JLabel("Projectile Effects:")); detailsPanel.add(txtProjEffects);
+        formGrid.add(new JLabel("Projectile Throw Speed:")); formGrid.add(txtThrowSpeed);
 
         JButton btnEditWaypoints = new JButton("Edit Phase Waypoints");
         formGrid.add(new JLabel("Waypoints:")); formGrid.add(btnEditWaypoints);
@@ -4422,7 +4497,7 @@ public class MapEditorWindow extends JFrame{
 
 
         final int[] lastSelectedIndex = {-1};
-        final Map<ItemRegistry.Effect, Double>[] activePhaseEffects = new Map[]{new java.util.LinkedHashMap<>();}
+        final Map<ItemRegistry.Effect, Double>[] activePhaseEffects = new Map[]{new java.util.LinkedHashMap<>()};
         
         Runnable refreshEffectList = () -> {
             effectListModel.clear();
@@ -4466,6 +4541,7 @@ public class MapEditorWindow extends JFrame{
                     bp.framesBetweenProjectiles = Integer.parseInt(txtFramesBetweenProj.getText().trim());
                     bp.targetType = (BossPhase.TargetType) cmbTarget.getSelectedItem();
                     bp.projectileType = (BossPhase.ProjectileType) cmbProjType.getSelectedItem();
+                    bp.projectileThrowSpeed = Double.parseDouble(txtThrowSpeed.getText().trim());
                     if(activePhaseEffects[0] != null){
                         bp.projectileEffects = new java.util.LinkedHashMap<>(activePhaseEffects[0]);
                     }
@@ -4492,7 +4568,7 @@ public class MapEditorWindow extends JFrame{
                 txtFramesBetweenProj.setText(String.valueOf(bp.framesBetweenProjectiles));
                 cmbTarget.setSelectedItem(bp.targetType);
                 cmbProjType.setSelectedItem(bp.projectileType);
-                txtProjEffects.setText(serializeEffects(bp.projectileEffects));
+                // txtProjEffects.setText(serializeEffects(bp.projectileEffects));
 
                 activePhaseEffects[0] = new java.util.LinkedHashMap<>(bp.projectileEffects != null ? bp.projectileEffects : new java.util.HashMap<>());
                 refreshEffectList.run();
@@ -4686,8 +4762,8 @@ public class MapEditorWindow extends JFrame{
                 relX.add(bp.pathX.get(w) - b.x);
                 relY.add(bp.pathY.get(w) - b.y);
             }
-            phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
-                    bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects),
+            phasesJson.append(String.format("{\"threshold\":%.2f, \"movement\":\"%s\", \"delay\":%d, \"count\":%d, \"angle\":%.2f, \"framesBetween\":%d, \"target\":\"%s\", \"projType\":\"%s\", \"effects\":\"%s\", \"effects\":\"%f2\", \"pathX\":%s, \"pathY\":%s, \"pathSpeed\":%s, \"pathSpeedIsSpeed\":%s}",
+                    bp.healthPercentThreshold, bp.movementType.name(), bp.timingDelayFrames, bp.projectileCount, bp.angleBetweenProjectiles, bp.framesBetweenProjectiles, bp.targetType.name(), bp.projectileType.name(), serializeEffects(bp.projectileEffects), bp.projectileThrowSpeed,
                     relX.toString(), relY.toString(), bp.pathSpeed.toString(), bp.pathSpeedIsSpeed.toString()));
         }
         phasesJson.append("]");
@@ -4768,6 +4844,7 @@ public class MapEditorWindow extends JFrame{
                                     BossPhase.TargetType targetType = BossPhase.TargetType.PLAYER;
                                     BossPhase.ProjectileType projType = BossPhase.ProjectileType.NO_GRAVITY;
                                     String effect = "";
+                                    Double throwSpeed = 8.0;
                                     ArrayList<Integer> relX = new ArrayList<>();
                                     ArrayList<Integer> relY = new ArrayList<>();
                                     ArrayList<Double> speed = new ArrayList<>();
@@ -4788,6 +4865,7 @@ public class MapEditorWindow extends JFrame{
                                             case "target": targetType = BossPhase.TargetType.valueOf(pv); break;
                                             case "projType": projType = BossPhase.ProjectileType.valueOf(pv); break;
                                             case "effects": effect = pv; break;
+                                            case "projThrowSpeed": throwSpeed = Double.parseDouble(pv); break;
                                             case "pathX":
                                                 if(!pv.isEmpty() && !pv.equals("[]")) for(String s : pv.replace("[", "").replace("]", "").split(",")) if(!s.trim().isEmpty()) relX.add(Integer.parseInt(s.trim()));
                                                 break;
@@ -4809,6 +4887,7 @@ public class MapEditorWindow extends JFrame{
                                     bp.targetType = targetType;
                                     bp.projectileType = projType;
                                     bp.projectileEffects = parseEffects(effect);
+                                    bp.projectileThrowSpeed = throwSpeed;
 
                                     for(int i = 0; i < relX.size(); i++){
                                         bp.pathX.add(x + relX.get(i));
@@ -4834,6 +4913,79 @@ public class MapEditorWindow extends JFrame{
         defaultBoss.phases.add(new BossPhase(1.0, BossPhase.MovementType.RUSH, 60));
         return defaultBoss;
     }
+
+    private void openKeybindsDialog(){
+        JDialog keybindDialog = new JDialog(this, "Configure Keybinds", true);
+        keybindDialog.setLayout(new BorderLayout());
+        keybindDialog.getRootPane().setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        JPanel panel = new JPanel(new GridLayout(0, 2, 10, 10));
+
+        final String[] keys = {
+            gameCanvas.keyUp,
+            gameCanvas.keyLeft,
+            gameCanvas.keyDown,
+            gameCanvas.keyRight,
+            gameCanvas.keyPickup,
+            gameCanvas.keyAttack,
+            gameCanvas.keyInventory
+        };
+
+        String[] labels = {"Jump:", "Move Left:", "Move Down:", "Move Right:", "Pickup Item:", "Attack:", "Open Inventory:"};
+
+        for(int i = 0; i < labels.length; i++){
+            final int index = i;
+            panel.add(new JLabel(labels[i]));
+
+            JButton btn = new JButton(keys[index]);
+
+            btn.addActionListener(e -> {
+                btn.setText("> Press a key <");
+                btn.requestFocusInWindow();
+
+                KeyAdapter listener = new KeyAdapter() {
+                    @Override
+                    public void keyPressed(KeyEvent ke){
+                        int keyCode = ke.getKeyCode();
+                        if(keyCode != KeyEvent.VK_ESCAPE){
+                            keys[index] = KeyEvent.getKeyText(keyCode).toUpperCase();
+                            btn.setText(keys[index]);
+                        }else{
+                            btn.setText(keys[index]);
+                        }
+                        btn.removeKeyListener(this);
+                    }
+                };
+                btn.addKeyListener(listener);
+            });
+            panel.add(btn);
+        }
+
+        JButton btnSaveKeys = new JButton("Save Keybinds");
+        btnSaveKeys.addActionListener(ae -> {
+            gameCanvas.keyUp = keys[0];
+            gameCanvas.keyLeft = keys[1];
+            gameCanvas.keyDown = keys[2];
+            gameCanvas.keyRight = keys[3];
+            gameCanvas.keyPickup = keys[4];
+            gameCanvas.keyAttack = keys[5];
+            gameCanvas.keyInventory = keys[6];
+
+            gameCanvas.setupKeyBindings();
+            JOptionPane.showMessageDialog(keybindDialog, "Keybinds updated");
+            keybindDialog.dispose();
+        });
+
+        JPanel bottom = new JPanel();
+        bottom.add(btnSaveKeys);
+        keybindDialog.add(panel, BorderLayout.CENTER);
+        keybindDialog.add(bottom, BorderLayout.SOUTH);
+        keybindDialog.pack();
+        keybindDialog.setLocationRelativeTo(this);
+        keybindDialog.setVisible(true);
+    }
+
+
 
     public void updateMapIDField(String text){ if(txtMapID != null) txtMapID.setText(text);}
     public void setCurrentlyLoadedMapID(int id){ this.currentlyLoadedMapID = id;}

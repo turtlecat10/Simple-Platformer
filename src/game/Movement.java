@@ -8,10 +8,21 @@ public class Movement {
 
     public Item[] inventory = new Item[120];
     private final Item[] checkpointItem = new Item[120];
+    private Item checkpointHelmet = null;
+    private Item checkpointChestplate = null;
+    private Item checkpointPants = null;
+    private Item checkpointBoots = null;
     public int selectedHotbarIndex = 0;
+
+    public Item equippedHelmet = null;
+    public Item equippedChestplate = null;
+    public Item equippedPants = null;
+    public Item equippedBoots = null;
 
 
     public ArrayList<Boss> bosses = new ArrayList<>();
+
+    public GameObject lastTouchedTeleporter = null;
 
 
 
@@ -125,6 +136,18 @@ public class Movement {
             lastFrameCheck = System.nanoTime();
         }
 
+        if(totalframes % 60 == 0 && !isDead){
+            Item[] armors = {equippedHelmet, equippedChestplate, equippedPants, equippedBoots};
+            for(Item armor : armors){
+                if(armor != null && armor.getTotalEffects() != null){
+                    double armorHealing = armor.getTotalEffects().getOrDefault(ItemRegistry.Effect.HEALING, 0.0);
+                    if(armorHealing > 0){
+                        playerCurrentHealth = Math.min(playerMaxHealth, playerCurrentHealth + armorHealing);
+                    }
+                }
+            }
+        }
+
         if(dashCooldownCounter > 0){
             dashCooldownCounter--;
         }
@@ -163,7 +186,7 @@ public class Movement {
         if(up && isGrounded){
             double platformDeltaY = 0;
 
-            if(platformRidden != null && platformRidden == null){
+            if(platformRidden != null){
                 platformDeltaY = platformRidden.deltaY;
                 this.velocityY += initialJumpForce + platformDeltaY;
                 this.isGrounded = false;
@@ -306,7 +329,7 @@ public class Movement {
                             int lightningBounces = 0;
                             double bounceDistance = 150.0;
 
-                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : equippedWeapon.effects.entrySet()){
+                            for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : equippedWeapon.getTotalEffects().entrySet()){
                                 if(entry.getKey().name().contains("DAMAGE")){
                                     totalDamage += entry.getValue();
                                 }
@@ -382,10 +405,29 @@ public class Movement {
                         }
                     }
                 }
+                for(Boss boss : bosses){
+                    if(boss.mapID == currentMap && !boss.isDead){
+                        if(weaponHitbox.intersects(boss.getBounds())){
+                            if(equippedWeapon.effects == null || equippedWeapon.effects.isEmpty()) continue;
+                            if(boss.getBounds().intersects(weaponHitbox)){
+                                double damage = 0;
+                                for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : equippedWeapon.getTotalEffects().entrySet()){
+                                    if(entry.getKey().name().contains("DAMAGE")){
+                                        damage += entry.getValue();
+                                    }
+                                }
+                                boss.takeDamage(damage);
+                                if(boss.currentHealth <= 0){
+                                    boss.isDead = true;
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         if(!activeProjectiles.isEmpty()){
-            for(int i = activeProjectiles.size() - 1; i>= 0; i--){
+            for(int i = activeProjectiles.size() - 1; i >= 0; i--){
                 ThrownProjectile proj = activeProjectiles.get(i);
                 proj.update();
 
@@ -422,8 +464,30 @@ public class Movement {
                         }
                     }
                 }
+                if(!collided && bosses != null){
+                    for(Boss boss : bosses){
+                        if(boss.mapID == currentMap && boss.currentHealth > 0){
+                            if(proj.item.name.endsWith("_Projectile")) continue;
+                            if(boss.getBounds().intersects(projRect)){
+                                double damage = 0;
+                                for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : proj.item.getTotalEffects().entrySet()){
+                                    if(entry.getKey().name().contains("DAMAGE")){
+                                        damage += entry.getValue();
+                                    }
+                                }
+                                boss.takeDamage(damage);
+                                collided = true;
 
-                if(hitSolid || proj.y > worldHeight){
+                                if(boss.currentHealth <= 0){
+                                    boss.isDead = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if(hitSolid || proj.y > worldHeight || collided){
                     if(proj.item.type != Item.ItemType.WEAPON && !proj.item.name.endsWith("_Projectile")){
                         Item landedItem = proj.item;
                         landedItem.x = (int) proj.x;
@@ -433,32 +497,21 @@ public class Movement {
                         landedItem.isAttacking = false;
                         worldItems.add(landedItem);
                     }
-                    if(!activeProjectiles.isEmpty()){
-                        activeProjectiles.remove(i);
-                    }
-                }else if(collided){
-                    if(proj.item.type != Item.ItemType.WEAPON){
-                        Item landedItem = proj.item;
-                        landedItem.x = (int) proj.x;
-                        landedItem.y = (int) proj.y;
-                        landedItem.isInInventory = false;
-                        landedItem.isEquipped = false;
-                        landedItem.isAttacking = false;
-                        worldItems.add(landedItem);
-                    }
-                    if(!activeProjectiles.isEmpty()){
-                        activeProjectiles.remove(i);
-                    }
+                    activeProjectiles.remove(i);
                 }
             }
         }
         if(bosses != null && !this.isDead){
             for(Boss boss : bosses){
+                if(boss.isDead) continue;
                 boss.update(playerX, playerY, activeProjectiles);
                 Rectangle playerRect = new Rectangle((int)playerX, (int) playerY - playerSize, playerSize, playerSize);
                 if(playerRect.intersects(boss.getBounds())){
                     if(playerInvulnerabilityTimer <= 0){
-                        playerCurrentHealth -= boss.damage;
+                        double rawDamage = boss.damage;
+                        double armorVal = getTotalArmorValue();
+                        double mitigatedDamage = Math.max(1.0, rawDamage - armorVal);
+                        playerCurrentHealth -= mitigatedDamage;
                         playerInvulnerabilityTimer = 15;
                         if(playerCurrentHealth <= 0){
                             triggerDeathSequence(currentMap);
@@ -903,6 +956,8 @@ public class Movement {
         Rectangle playerBounds = new Rectangle(checkX, checkY - playerSize, playerSize, playerSize);
         isOnLadder = false;
 
+        boolean touchingAnyTeleporter = false;
+
         for(GameObject obj : objects){
             if(obj.mapID != currentMap || (obj.isTriggered && !obj.triggeredDisplay)) continue;
 
@@ -922,6 +977,10 @@ public class Movement {
                     for(int i = 0; i < inventory.length; i++){
                         checkpointItem[i] = inventory[i];
                     }
+                    checkpointHelmet = equippedHelmet;
+                    checkpointChestplate = equippedChestplate;
+                    checkpointPants = equippedPants;
+                    checkpointBoots = equippedBoots;
                 }
                 if(obj.type == GameObject.Type.ladder){
                     isOnLadder = true;
@@ -950,14 +1009,40 @@ public class Movement {
                         }
                     }
                 }
+                if(obj.type == GameObject.Type.teleporter){
+                    touchingAnyTeleporter = true;
+                    if(lastTouchedTeleporter != obj){
+                        GameObject targetTeleporter = null;
+                        for(GameObject other : objects){
+                            if(other != obj && other.mapID == currentMap && other.type == GameObject.Type.teleporter && other.activatesChannel == obj.activatesChannel){
+                                targetTeleporter = other;
+                                break;
+                            }
+                        }
+                        if(targetTeleporter != null){
+                            playerX = targetTeleporter.currentX;
+                            playerY = targetTeleporter.currentY;
+                            velocityY = 0;
+                            velocityX = 0;
+                            lastTouchedTeleporter = targetTeleporter;
+                            break;
+                        }
+                    }
+                }
             }
+        }
+        if(!touchingAnyTeleporter){
+            lastTouchedTeleporter = null;
         }
         
         for(Enemy enemy : enemies){
             if(enemy.mapID != currentMap || enemy.isDead) continue;
             if(playerBounds.intersects(enemy.getBounds())){
                 if(playerInvulnerabilityTimer <= 0){
-                    playerCurrentHealth -= enemy.damage;
+                    double rawDamage = enemy.damage;
+                    double armorVal = getTotalArmorValue();
+                    double mitigatedDamage = Math.max(1.0, rawDamage - armorVal);
+                    playerCurrentHealth -= mitigatedDamage;
                     playerInvulnerabilityTimer = 15;
 
                     if(playerCurrentHealth <= 0){
@@ -1068,6 +1153,14 @@ public class Movement {
                     }
                 }
             }
+            for(int i = 0; i < inventory.length; i++){
+                inventory[i] = checkpointItem[i];
+            }
+            equippedHelmet = checkpointHelmet;
+            equippedChestplate = checkpointChestplate;
+            equippedPants = checkpointPants;
+            equippedBoots = checkpointBoots;
+            updateEquippedWeaponFromHotbar();
             for(ThrownProjectile proj : activeProjectiles){
                 Item item = proj.item;
                 if(item != null){
@@ -1261,24 +1354,6 @@ public class Movement {
             }
         }
     }
-    // public void applyItemEffectsToEnemy(Item item, Enemy enemy){
-    //     if(item.getTotalEffects() != null){
-    //         for(java.util.Map.Entry<ItemRegistry.Effect, Double> entry : item.getTotalEffects().entrySet()){
-    //             if(entry.getKey().name().contains("DAMAGE")){
-    //                 enemy.currentHealth -= entry.getValue();
-    //                 if(enemy.currentHealth <= 0) enemy.isDead = true;
-    //                 break;
-    //             }
-    //             switch(entry.getKey()){
-    //                 case HEALING:
-    //                     enemy.currentHealth = Math.min(enemy.maxHealth, enemy.currentHealth + entry.getValue());
-    //                     break;
-    //                 default: 
-    //                     break;
-    //             }
-    //         }
-    //     }
-    // }
 
     public void applyItemEffectsToEnemy(Enemy target, Item weapon, double baseDamage, double playerX, double playerY){
         if(target == null || target.currentHealth <= 0) return;
@@ -1322,6 +1397,7 @@ public class Movement {
         double finalDamage = (baseDamage + weaponDamage) * damageMultiplier;
 
         target.takeDamage(finalDamage);
+        target.canBeHit = true;
 
         if(lightningDamage > 0 && lightningBounces > 0){
             Enemy currentSource = target;
@@ -1334,7 +1410,7 @@ public class Movement {
                 double minDst = bounceDistance + 1;
                 for(Enemy candidate : enemies){
                     if(candidate.mapID == target.mapID && !candidate.isDead && !bouncedEnemies.contains(candidate)){
-                        double dist = Math.hypot((candidate.x + candidate.width / 2), (candidate.y - candidate.height / 2));
+                        double dist = Math.hypot((candidate.x + candidate.width / 2) - (currentSource.x + currentSource.width / 2), (candidate.y - candidate.height / 2) - (currentSource.y - currentSource.height / 2));
                         if(dist <= bounceDistance && dist < minDst){
                             minDst = dist;
                             nextTarget = candidate;
@@ -1354,12 +1430,87 @@ public class Movement {
                 }
             }
             if(MapEditorWindow.instance != null && MapEditorWindow.instance.gameCanvas != null && lightningChainPoints.size() > 1){
-                MapEditorWindow.instance.gameCanvas.activeLightningEffects,add(new LightningEffect(lightningChainPoints));
+                MapEditorWindow.instance.gameCanvas.activeLightningEffects.add(new LightningEffect(lightningChainPoints));
             }
         }
         if(target.currentHealth <= 0){
             target.isDead = true;
         }
+    }
+
+    public void equipArmor(Item item, int inventorySlotIndex){
+        if(item == null) return;
+        Item oldArmor = null;
+
+        switch(item.type){
+            case HELMET:
+                oldArmor = equippedHelmet;
+                equippedHelmet = item;
+                break;
+            case CHESTPLATE:
+                oldArmor = equippedChestplate;
+                equippedChestplate = item;
+                break;
+            case PANTS:
+                oldArmor = equippedPants;
+                equippedPants = item;
+                break;
+            case BOOTS:
+                oldArmor = equippedBoots;
+                equippedBoots = item;
+                break;
+            default:
+                break;
+        }
+
+        item.isEquipped = true;
+        inventory[inventorySlotIndex] = oldArmor;
+        if(oldArmor != null){
+            oldArmor.isEquipped = false;
+        }
+    }
+
+    public void unequipArmor(Item.ItemType armorType, int targetInventorySlot){
+        Item armorToUnequip = null;
+        switch(armorType){
+            case HELMET:
+                armorToUnequip = equippedHelmet;
+                equippedHelmet = null;
+                break;
+            case CHESTPLATE:
+                armorToUnequip = equippedChestplate;
+                equippedChestplate = null;
+                break;
+            case PANTS:
+                armorToUnequip = equippedPants;
+                equippedPants = null;
+                break;
+            case BOOTS:
+                armorToUnequip = equippedBoots;
+                equippedBoots = null;
+                break;
+            default:
+                break;
+        }
+
+        if(armorToUnequip != null){
+            armorToUnequip.isEquipped = false;
+            inventory[targetInventorySlot] = armorToUnequip;
+        }
+    }
+
+    public double getTotalArmorValue(){
+        double totalArmor = 0;
+        Item[] armors = {equippedHelmet, equippedChestplate, equippedPants, equippedBoots};
+        for(Item armor : armors){
+            if(armor != null){
+                java.util.Map<ItemRegistry.Effect, Double> effects = armor.getTotalEffects();
+                if(effects.containsKey(ItemRegistry.Effect.ARMOR)){
+                    totalArmor += effects.get(ItemRegistry.Effect.ARMOR);
+                }
+            }
+        }
+        return totalArmor;
     }
 
 

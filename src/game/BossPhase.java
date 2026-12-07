@@ -22,7 +22,7 @@ public class BossPhase {
     public TargetType targetType;
     public enum ProjectileType{GRAVITY, NO_GRAVITY, LINE}
     public ProjectileType projectileType;
-    // public double projectileDamage;
+    public double projectileThrowSpeed;
     public Map<ItemRegistry.Effect, Double> projectileEffects;
 
     public BossPhase(double threshold, MovementType movementType, int timingDelayFrames){
@@ -34,7 +34,7 @@ public class BossPhase {
         this.framesBetweenProjectiles = 5;
         this.targetType = TargetType.PLAYER;
         this.projectileType = ProjectileType.NO_GRAVITY;
-        // this.projectileDamage = 10.0;
+        this.projectileThrowSpeed = 8.0;
         this.projectileEffects = new HashMap<>();
         this.projectileEffects.put(ItemRegistry.Effect.DAMAGE, 10.0);
     }

@@ -10,6 +10,7 @@ public class Boss {
     public double maxHealth, currentHealth;
     public double damage;
     public int mapID;
+    public boolean isDead = false;
 
     public Rectangle boundary;
 
@@ -40,6 +41,7 @@ public class Boss {
         return new Rectangle(x, y - height, width, height);
     }
     public void resetToStart(){
+        this.isDead = false;
         this.x = startX;
         this.y = startY;
         this.currentHealth = maxHealth;
@@ -49,6 +51,7 @@ public class Boss {
     }
 
     public void resetOnDeath(){
+        this.isDead = false;
         double currentPercent = currentHealth / maxHealth;
         double bestThreshold = 1.0;
         int bestPhaseIndex = 0;
@@ -84,6 +87,7 @@ public class Boss {
         if(boundary != null && !boundary.contains(playerX, playerY)){
             return;
         }
+        if(isDead || currentHealth <= 0) return;
         double healthPercent = currentHealth / maxHealth;
         for(int i = 0; i < phases.size(); i++){
             if(healthPercent <= phases.get(i).healthPercentThreshold){
@@ -158,7 +162,7 @@ public class Boss {
 
     private void fireSingleProjectile(BossPhase phase, double playerX, double playerY, ArrayList<ThrownProjectile> activeProjectiles, int index){
         double baseAngle = 0.0;
-        double throwSpeed = 8.0;
+        double throwSpeed = phase.projectileThrowSpeed;
         double gravity = (phase.projectileType == BossPhase.ProjectileType.NO_GRAVITY) ? 0.0 : 0.5;
 
         double spawnCenterX = x + width / 2;
@@ -168,7 +172,7 @@ public class Boss {
             if(phase.projectileType == BossPhase.ProjectileType.GRAVITY && gravity > 0){
                 baseAngle = calculateGravityProjectileAngle(spawnCenterX, spawnCenterY, playerX + 18, playerY - 18, throwSpeed, gravity);
             }else{
-                baseAngle = Math.atan2(playerY - spawnCenterY, playerX - spawnCenterY);
+                baseAngle = Math.atan2(playerY - spawnCenterY, playerX - spawnCenterX);
             }
         }
 
@@ -191,7 +195,7 @@ public class Boss {
         double dy = targetY - startY;
         double g = gravity;
         double v2 = speed * speed;
-        double root = v2 * v2 - g * (g * dx * dx + 2 * dy * v2);
+        double root = v2 * v2 - g * (g * dx * dx - 2 * dy * v2);
         if(root < 0){
             return Math.atan2(dy, dx);
         }
@@ -202,6 +206,47 @@ public class Boss {
         return angle;
     }
 
+    public boolean updatePhaseThreshold(int phaseIndex, double newThreshold){
+        for(int i = 0; i < phases.size(); i++){
+            if(i != phaseIndex && Math.abs(phases.get(i).healthPercentThreshold = newThreshold) < 0.0001){
+                return false;
+            }
+        }
+        phases.get(phaseIndex).healthPercentThreshold = newThreshold;
+
+        phases.sort((p1, p2) -> Double.compare(p2.healthPercentThreshold, p1.healthPercentThreshold));
+
+        return true; 
+    }
+
+    public void takeDamage(double damageAmount){
+        if(isDead || phases.isEmpty()) return;
+
+        double oldHealth = currentHealth;
+        double maxHealth = this.maxHealth;
+
+        currentHealth -= damageAmount;
+        if(currentHealth < 0) currentHealth = 0;
+
+        double oldPercent = oldHealth / maxHealth;
+        double newPercent = currentHealth / maxHealth;
+
+        BossPhase activePhase = phases.get(currentPhaseIndex);
+        double highestCrossedThreshold = -1;
+
+        for(BossPhase phase : phases){
+            if(phase.healthPercentThreshold <= oldPercent && phase.healthPercentThreshold > newPercent){
+                if(phase.healthPercentThreshold > highestCrossedThreshold){
+                    highestCrossedThreshold = phase.healthPercentThreshold;
+                }
+            }
+        }
+
+        if(highestCrossedThreshold != -1){
+            currentHealth = (highestCrossedThreshold * maxHealth) - 0.001;
+            if(currentHealth < 0) currentHealth = 0;
+        }
+    }
     
     public void draw(Graphics2D g2){
         int drawX = x;

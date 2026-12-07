@@ -7,6 +7,19 @@ import java.util.ArrayList;
 
 public class Graphics extends JPanel implements ActionListener {
 
+
+    public String keyUp = "UP";
+    public String keyDown = "DOWN";
+    public String keyLeft = "LEFT";
+    public String keyRight = "RIGHT";
+    public String keyZoom = "Z";
+    public String keyDash = "X";
+    public String keyReset = "R";
+    public String keyPickup = "C";
+    public String keyInventory = "E";
+    public String keyAttack = "F";
+
+
     private double editorZoom = 1.0;
 
     public final int tileSize = 48;
@@ -157,12 +170,14 @@ public class Graphics extends JPanel implements ActionListener {
         }
     }
 
-    private void setupKeyBindings(){
+    public void setupKeyBindings(){
         InputMap im = this.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap am = this.getActionMap();
+        im.clear();
+        am.clear();
 
         // --- LEFT ARROW ---
-        im.put(KeyStroke.getKeyStroke("LEFT"), "pLeft");
+        im.put(KeyStroke.getKeyStroke(keyLeft), "pLeft");
         am.put("pLeft", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 if (isEditorMode) {
@@ -173,7 +188,7 @@ public class Graphics extends JPanel implements ActionListener {
                 }
             }
         });
-        im.put(KeyStroke.getKeyStroke("released LEFT"), "rLeft");
+        im.put(KeyStroke.getKeyStroke("released " + keyLeft), "rLeft");
         am.put("rLeft", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 Container parent = getTopLevelAncestor();
@@ -183,7 +198,7 @@ public class Graphics extends JPanel implements ActionListener {
         });
 
         // --- RIGHT ARROW ---
-        im.put(KeyStroke.getKeyStroke("RIGHT"), "pRight");
+        im.put(KeyStroke.getKeyStroke(keyRight), "pRight");
         am.put("pRight", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 if (isEditorMode) {
@@ -194,7 +209,7 @@ public class Graphics extends JPanel implements ActionListener {
                 }
             }
         });
-        im.put(KeyStroke.getKeyStroke("released RIGHT"), "rRight");
+        im.put(KeyStroke.getKeyStroke("released "+ keyRight), "rRight");
         am.put("rRight", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 Container parent = getTopLevelAncestor();
@@ -204,7 +219,7 @@ public class Graphics extends JPanel implements ActionListener {
         });
 
         // --- UP ARROW ---
-        im.put(KeyStroke.getKeyStroke("UP"), "pUp");
+        im.put(KeyStroke.getKeyStroke(keyUp), "pUp");
         am.put("pUp", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 if (isEditorMode) {
@@ -215,7 +230,7 @@ public class Graphics extends JPanel implements ActionListener {
                 }
             }
         });
-        im.put(KeyStroke.getKeyStroke("released UP"), "rUp");
+        im.put(KeyStroke.getKeyStroke("released " + keyUp), "rUp");
         am.put("rUp", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 Container parent = getTopLevelAncestor();
@@ -225,7 +240,7 @@ public class Graphics extends JPanel implements ActionListener {
         });
 
         // --- DOWN ARROW ---
-        im.put(KeyStroke.getKeyStroke("DOWN"), "pDown");
+        im.put(KeyStroke.getKeyStroke(keyDown), "pDown");
         am.put("pDown", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 if (isEditorMode) {
@@ -236,7 +251,7 @@ public class Graphics extends JPanel implements ActionListener {
                 }
             }
         });
-        im.put(KeyStroke.getKeyStroke("released DOWN"), "rDown");
+        im.put(KeyStroke.getKeyStroke("released " + keyDown), "rDown");
         am.put("rDown", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 Container parent = getTopLevelAncestor();
@@ -246,39 +261,39 @@ public class Graphics extends JPanel implements ActionListener {
         });
 
         // --- CORE MODIFIERS ---
-        im.put(KeyStroke.getKeyStroke("Z"), "pShift");
+        im.put(KeyStroke.getKeyStroke(keyZoom), "pShift");
         am.put("pShift", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 movement.setZoom(true);
             }
         });
-        im.put(KeyStroke.getKeyStroke("released Z"), "rShift");
+        im.put(KeyStroke.getKeyStroke("released " + keyZoom), "rShift");
         am.put("rShift", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 movement.setZoom(false);
             }
         });
         
-        im.put(KeyStroke.getKeyStroke("pressed X"), "pX");
+        im.put(KeyStroke.getKeyStroke(keyDash), "pX");
         am.put("pX", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 movement.setDash(true);
             }
         });
-        im.put(KeyStroke.getKeyStroke("released X"), "rX");
+        im.put(KeyStroke.getKeyStroke("released " + keyDash), "rX");
         am.put("rX", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 movement.setDash(false);
             }
         });
 
-        im.put(KeyStroke.getKeyStroke("pressed R"), "pR");
+        im.put(KeyStroke.getKeyStroke(keyReset), "pR");
         am.put("pR", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 movement.setReset(true);
             }
         });
-        im.put(KeyStroke.getKeyStroke("released R"), "rR");
+        im.put(KeyStroke.getKeyStroke("released " + keyReset), "rR");
         am.put("rR", new AbstractAction() {
             public void actionPerformed(ActionEvent e){
                 movement.setReset(false);
@@ -296,7 +311,7 @@ public class Graphics extends JPanel implements ActionListener {
             }
         });
 
-        im.put(KeyStroke.getKeyStroke("pressed C"), "pPickup");
+        im.put(KeyStroke.getKeyStroke(keyPickup), "pPickup");
         am.put("pPickup", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 if(isEditorMode) return;
@@ -304,14 +319,14 @@ public class Graphics extends JPanel implements ActionListener {
             }
         });
 
-        im.put(KeyStroke.getKeyStroke("released C"), "rPickup");
+        im.put(KeyStroke.getKeyStroke("released " + keyPickup), "rPickup");
         am.put("rPickup", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 movement.setPickUp(false);
             }
         });
 
-        im.put(KeyStroke.getKeyStroke("pressed E"), "pInventory");
+        im.put(KeyStroke.getKeyStroke(keyInventory), "pInventory");
         am.put("pInventory", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 if(isEditorMode) return;
@@ -322,7 +337,7 @@ public class Graphics extends JPanel implements ActionListener {
             }
         });
         
-        im.put(KeyStroke.getKeyStroke("pressed F"), "pAttack");
+        im.put(KeyStroke.getKeyStroke(keyAttack), "pAttack");
         am.put("pAttack", new AbstractAction(){
             public void actionPerformed(ActionEvent e){
                 if(isEditorMode) return;
@@ -401,6 +416,7 @@ public class Graphics extends JPanel implements ActionListener {
                         case ladder: indicatorColor = new Color(150, 75, 0); break;
                         case win: indicatorColor = new Color(212, 175, 55); break;
                         case trigger: indicatorColor = Color.ORANGE; break;
+                        case teleporter: indicatorColor = Color.CYAN; break;
                         default: indicatorColor = Color.GRAY; break;
                     }
                 }
@@ -610,6 +626,7 @@ public class Graphics extends JPanel implements ActionListener {
                     case ladder: g2.setColor(new Color(150, 75, 0)); break;
                     case win: g2.setColor(new Color(212, 175, 55)); break;
                     case trigger: g2.setColor(Color.ORANGE); break;
+                    case teleporter: g2.setColor(Color.CYAN); break;
                     default: g2.setColor(Color.GRAY); break;
                 }
                 g2.fillRect(renderX, renderY, obj.width, obj.height);
@@ -682,7 +699,7 @@ public class Graphics extends JPanel implements ActionListener {
 
         if(movement != null && movement.bosses != null){
             for(Boss boss : movement.bosses){
-                if(boss.mapID == mapID){
+                if(boss.mapID == mapID && !boss.isDead){
                     boss.draw(g2);
                     Boss currentSelected = (MapEditorWindow.instance != null) ? MapEditorWindow.instance.getSelectedBoss() : null;
                     if(boss == currentSelected && isEditorMode){
@@ -947,6 +964,7 @@ public class Graphics extends JPanel implements ActionListener {
                     case ladder: previewColor = new Color(150, 75, 0); break;
                     case win: previewColor = new Color(212, 175, 55); break;
                     case trigger: previewColor = Color.ORANGE; break;
+                    case teleporter: previewColor = Color.CYAN; break;
                     default: previewColor = Color.GRAY; break;
                 }
 
@@ -1096,6 +1114,7 @@ public class Graphics extends JPanel implements ActionListener {
             case ladder: objColor = new Color(150, 75, 0); break;
             case win: objColor = new Color(212, 175, 55); break;
             case trigger: objColor = Color.ORANGE; break;
+            case teleporter: objColor = Color.CYAN; break;
             default: objColor = Color.GRAY; break;
         }
 

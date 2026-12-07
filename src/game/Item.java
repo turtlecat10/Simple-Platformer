@@ -8,7 +8,7 @@ import java.awt.Point;
 import java.util.Map;
 
 public class Item {
-    public enum ItemType{ WEAPON, CONSUMABLE, MISC, ENCHANTMENT, NONE}
+    public enum ItemType{ WEAPON, CONSUMABLE, MISC, ENCHANTMENT, HELMET, CHESTPLATE, PANTS, BOOTS, NONE}
 
     public String name;
     public ItemType type;
@@ -68,6 +68,17 @@ public class Item {
             for(Item ench : appliedEnchantments){
                 if(ench.effects != null){
                     for(Map.Entry<ItemRegistry.Effect, Double> entry : ench.effects.entrySet()){
+                        total.put(entry.getKey(), total.getOrDefault(entry.getKey(), 0.0) + entry.getValue());
+                    }
+                }
+            }
+        }
+        if(MapEditorWindow.instance != null && MapEditorWindow.instance.gameCanvas != null && MapEditorWindow.instance.gameCanvas.getMovement() != null){
+            Movement movement = MapEditorWindow.instance.gameCanvas.getMovement();
+            Item[] equippedArmors = {movement.equippedHelmet, movement.equippedChestplate, movement.equippedPants, movement.equippedBoots};
+            for(Item armor : equippedArmors){
+                if(armor != null && armor.effects != null){
+                    for(Map.Entry<ItemRegistry.Effect, Double> entry : armor.effects.entrySet()){
                         total.put(entry.getKey(), total.getOrDefault(entry.getKey(), 0.0) + entry.getValue());
                     }
                 }

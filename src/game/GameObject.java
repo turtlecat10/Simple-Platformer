@@ -13,7 +13,8 @@ public class GameObject {
         death,
         ladder,
         trigger,
-        win
+        win,
+        teleporter
     }
     public enum movement{
         always,
